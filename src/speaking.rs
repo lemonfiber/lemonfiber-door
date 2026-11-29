@@ -33,6 +33,7 @@ pub(crate) fn kit(key: String, holding: Arc<Holding>) -> Kit {
 ///
 /// Where the core has written no key, nothing answers there: a contract asked with no key
 /// to check it against would answer anybody.
+#[expect(clippy::print_stderr)]
 pub(crate) async fn serve(
     at: SocketAddr,
     config: &Path,
