@@ -3,6 +3,8 @@
 //! `stream.guard@1` to the core on 8081. Run as `door version`, it says which release
 //! it is.
 
+#![allow(clippy::print_stdout, clippy::print_stderr)]
+
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::Path;
 use std::process::ExitCode;
