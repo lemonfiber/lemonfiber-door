@@ -92,9 +92,45 @@ fn a_live_stream_parameter_carried_twice_respelt_encoded_twice_or_out_of_shape_i
 }
 
 #[test]
-fn a_live_stream_in_a_parameter_without_a_session_or_an_item_a_byte_path_places_is_refused() {
-    let raw = format!("/Videos/{ITEM}/live.m3u8?LiveStreamId={STREAM}&lfpass=p");
-    assert_eq!(decided(&raw), Decision::Refuse(REFUSED));
+fn a_live_stream_in_a_parameter_carrying_no_session_goes_on_only_with_the_one_its_pass_opens() {
+    let raw = format!("/Videos/{ITEM}/live.m3u8?LiveStreamId={STREAM}&lfpass=p.1.m");
+    let opening = Opening {
+        at: PASS.to_owned(),
+        pass: "p.1.m".to_owned(),
+        target: raw.clone(),
+    };
+    assert_eq!(decided(&raw), Decision::Open(Box::new(opening.clone())));
+    let Decision::Forward(going) = transcoded().opened("GET", &opening, TOKEN) else {
+        unreachable!("the session opens it");
+    };
+    assert_eq!(
+        going.target,
+        format!("/Videos/{ITEM}/live.m3u8?LiveStreamId={STREAM}")
+    );
+    assert_eq!(going.check, question(&[&format!("/Items/{ITEM}")]));
+    assert_eq!(going.pass_service, None);
+    assert_eq!(
+        going
+            .writing
+            .map(|writing| (writing.carried, writing.session)),
+        Some((
+            vec![
+                ("lfpass".to_owned(), "p.1.m".to_owned()),
+                ("LiveStreamId".to_owned(), STREAM.to_owned()),
+            ],
+            Some(TOKEN.to_owned())
+        ))
+    );
+    assert_eq!(
+        transcoded().opened("GET", &opening, "not a token's shape"),
+        Decision::Refuse(REFUSED)
+    );
+    let passless = format!("/Videos/{ITEM}/live.m3u8?LiveStreamId={STREAM}");
+    assert_eq!(decided(&passless), Decision::Refuse(REFUSED));
+}
+
+#[test]
+fn a_live_stream_in_a_parameter_without_an_item_a_byte_path_places_is_refused() {
     for raw in [
         format!("/Videos/notanitem/live.m3u8?LiveStreamId={STREAM}&lfpass=p"),
         format!("/Videos/ActiveEncodings/live.m3u8?LiveStreamId={STREAM}&lfpass=p"),
