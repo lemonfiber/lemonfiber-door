@@ -188,17 +188,24 @@ pub(crate) struct Writing {
     pub(crate) session: Option<String>,
 }
 
-/// A request on a byte path carrying a pass, which goes on only once the pass service
-/// hands the door the session that pass opens for the item its path names.
+/// A request on a byte path, or on a transcoding route, carrying a pass and no session,
+/// which goes on only once the pass service hands the door the session that pass opens
+/// for the item or the live stream it names.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Opening {
     /// Where the pass service is asked.
     pub(crate) at: String,
     /// The pass, as the request carried it.
     pub(crate) pass: String,
-    /// The target forwarded, without the pass.
+    /// The target decided again presenting that session: on a byte path the one
+    /// forwarded, without the pass, and on a transcoding route the one that arrived,
+    /// whose pass a live-stream path reads.
     pub(crate) target: String,
 }
+
+/// What a request on a live-stream path is asked about besides its pass, and the
+/// parameters written into a playlist it is answered with.
+type Lived = (Check, Vec<(String, String)>);
 
 /// What a request is, once read against the declaration.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -325,6 +332,7 @@ impl Rules {
         let either = |pattern: &Regex| pattern.is_match(target.path) || pattern.is_match(&decoded);
         let forwarded = || forwarded(target, &pairs, self.put(bearer));
         let reading = READING.contains(&method);
+        let presented = read.token.is_some() || !authorization.is_empty() || !headers.is_empty();
         let covering = |live: &&Live| {
             either(&live.pattern)
                 && live
@@ -337,7 +345,7 @@ impl Rules {
                 return Decision::Refuse(REFUSED);
             }
             return match self.lived(live, target, &decoded, &pairs, read) {
-                Ok((check, carried)) => Decision::Forward(Box::new(Going {
+                Ok(Some((check, carried))) => Decision::Forward(Box::new(Going {
                     target: forwarded(),
                     presenting,
                     check,
@@ -348,6 +356,7 @@ impl Rules {
                         session: None,
                     }),
                 })),
+                Ok(None) => self.opening(raw.to_owned(), &pairs, presented),
                 Err(status) => Decision::Refuse(status),
             };
         }
@@ -386,16 +395,7 @@ impl Rules {
                     writing: None,
                 }));
             }
-            let presented =
-                read.token.is_some() || !authorization.is_empty() || !headers.is_empty();
-            return match (carried(&pairs), presented) {
-                (Some(pass), false) => Decision::Open(Box::new(Opening {
-                    at: self.guarded.pass.clone(),
-                    pass: pass.to_owned(),
-                    target: forwarded(),
-                })),
-                _ => Decision::Refuse(REFUSED),
-            };
+            return self.opening(forwarded(), &pairs, presented);
         }
         Decision::Forward(Box::new(Going {
             target: forwarded(),
@@ -406,11 +406,27 @@ impl Rules {
         }))
     }
 
+    /// A request carrying its pass in `pairs` and no session, `presented` saying whether it
+    /// presented any, opened by the pass service as `target`; refused where it carries no
+    /// pass or presented a session beside it.
+    fn opening(&self, target: String, pairs: &[Pair<'_>], presented: bool) -> Decision {
+        match (carried(pairs), presented) {
+            (Some(pass), false) => Decision::Open(Box::new(Opening {
+                at: self.guarded.pass.clone(),
+                pass: pass.to_owned(),
+                target,
+            })),
+            _ => Decision::Refuse(REFUSED),
+        }
+    }
+
     /// What a request on `live`, whose path decoded once is `decoded`, is asked about
     /// besides its pass, and what is written into a playlist it is answered with; the
     /// status it is refused with where it does not go on. A live stream named in a query
     /// parameter is served on a route the upstream serves an item on too, so the item a
-    /// byte path places in the request is asked about with the session it carries.
+    /// byte path places in the request is asked about with the session it carries, and
+    /// one carrying none, answered nothing here, goes on only with the session its pass
+    /// opens.
     fn lived(
         &self,
         live: &Live,
@@ -418,7 +434,7 @@ impl Rules {
         decoded: &str,
         pairs: &[Pair<'_>],
         read: Read<'_>,
-    ) -> Result<(Check, Vec<(String, String)>), u16> {
+    ) -> Result<Option<Lived>, u16> {
         let either = |pattern: &Regex| pattern.is_match(target.path) || pattern.is_match(decoded);
         let own = |parameter: &str| {
             live.parameter
@@ -437,7 +453,7 @@ impl Rules {
             .filter(|_| !naming_another)
             .ok_or(REFUSED)?;
         let Some(parameter) = &live.parameter else {
-            return Ok((Check::Nothing, written));
+            return Ok(Some((Check::Nothing, written)));
         };
         let in_path = live
             .pattern
@@ -445,7 +461,7 @@ impl Rules {
             .is_some_and(|captured| captured.name(STREAM_NAME).is_some());
         let Some(bytes) = self.bytes.iter().find(|bytes| either(&bytes.pattern)) else {
             return if in_path {
-                Ok((Check::Nothing, written))
+                Ok(Some((Check::Nothing, written)))
             } else {
                 Err(REFUSED)
             };
@@ -455,23 +471,26 @@ impl Rules {
             .as_ref()
             .is_some_and(|query| live.binds(&query.parameter))
         {
-            return Ok((Check::Nothing, written));
+            return Ok(Some((Check::Nothing, written)));
         }
-        if bytes.exempt.iter().any(either) || read.token.is_none() {
+        if bytes.exempt.iter().any(either) {
             return Err(REFUSED);
         }
-        Ok((
+        if read.token.is_none() {
+            return Ok(None);
+        }
+        Ok(Some((
             self.asked(bytes, target, pairs, read, Some(parameter))?,
             written,
-        ))
+        )))
     }
 
     /// What a request opened as `opening` says is, presenting `session`, the session its
     /// pass opens, in a header as a client presents a token there: asked about with it and
     /// forwarded presenting it, never in the query, where the upstream could write it into
-    /// what it answers; refused where the session is not of the declared shape, the
-    /// declaration names no header to present it in, or the item question would not be
-    /// asked.
+    /// what it answers, the pass service not asked again; refused where the session is not
+    /// of the declared shape, the declaration names no header to present it in, or the
+    /// item question would not be asked.
     pub(crate) fn opened(&self, method: &str, opening: &Opening, session: &str) -> Decision {
         let token = &self.guarded.declared.token;
         let header = match &token.presented {
@@ -500,8 +519,13 @@ impl Rules {
                     && going.presenting == Presenting::Unchanged =>
             {
                 going.presenting = Presenting::Header { name, value };
+                going.pass_service = None;
+                let carried = going.writing.take().map_or_else(
+                    || vec![(PASS.to_owned(), opening.pass.clone())],
+                    |writing| writing.carried,
+                );
                 going.writing = Some(Writing {
-                    carried: vec![(PASS.to_owned(), opening.pass.clone())],
+                    carried,
                     stripped: self.token_parameters().map(str::to_owned).collect(),
                     session: Some(session.to_owned()),
                 });
