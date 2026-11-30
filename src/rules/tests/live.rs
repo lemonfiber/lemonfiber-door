@@ -461,3 +461,31 @@ fn a_path_a_refused_path_matches_and_no_live_stream_path_covers_is_refused() {
         );
     }
 }
+
+#[test]
+fn a_transcoding_route_a_byte_path_exempts_is_refused_with_or_without_a_session() {
+    let mut declared = fixtures::declared();
+    declared.live.push(LivePath {
+        pattern: "(?i)^/Videos/[^/]+/live\\.m3u8$".to_owned(),
+        parameter: Some("LiveStreamId".to_owned()),
+        stream: "^[0-9a-f]{32}_[0-9a-f]{32}_[0-9a-f]{32}$".to_owned(),
+        bound: Vec::new(),
+    });
+    for bytes in &mut declared.bytes {
+        bytes
+            .exempt
+            .push("(?i)^/Videos/[^/]+/live\\.m3u8$".to_owned());
+    }
+    let rules =
+        Rules::of(fixtures::guarded(declared)).unwrap_or_else(|why| unreachable!("{why:?}"));
+    let raw = format!("/Videos/{ITEM}/live.m3u8?LiveStreamId={STREAM}&lfpass=p.1.m");
+    let bearer = format!("Bearer {TOKEN}");
+    assert_eq!(
+        rules.decide("GET", &raw, &[], &[]),
+        Decision::Refuse(REFUSED)
+    );
+    assert_eq!(
+        rules.decide("GET", &raw, &[bearer.as_bytes()], &[]),
+        Decision::Refuse(REFUSED)
+    );
+}
