@@ -51,7 +51,7 @@ async fn the_encrypted_port_serves_http2_with_the_certificate_written() {
     let mut roots = rustls::RootCertStore::empty();
     let _ = roots.add(CertificateDer::from(der));
     let mut config = rustls::ClientConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
+        rustls::crypto::aws_lc_rs::default_provider(),
     ))
     .with_safe_default_protocol_versions()
     .unwrap_or_else(|why| unreachable!("{why}"))

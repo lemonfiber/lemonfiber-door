@@ -80,7 +80,7 @@ pub(crate) fn served(
     certificates: Arc<Certificates>,
 ) -> Result<Arc<rustls::ServerConfig>, rustls::Error> {
     let mut config = rustls::ServerConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
+        rustls::crypto::aws_lc_rs::default_provider(),
     ))
     .with_safe_default_protocol_versions()?
     .with_no_client_auth()
@@ -97,7 +97,7 @@ fn certified(directory: &Path) -> Option<CertifiedKey> {
             .collect::<Result<_, _>>()
             .ok()?;
     let key = PrivateKeyDer::from_pem_file(directory.join(KEY)).ok()?;
-    let signing = rustls::crypto::ring::sign::any_supported_type(&key).ok()?;
+    let signing = rustls::crypto::aws_lc_rs::sign::any_supported_type(&key).ok()?;
     let certified = CertifiedKey::new(chain, signing);
     certified.keys_match().ok()?;
     (!certified.cert.is_empty()).then_some(certified)
