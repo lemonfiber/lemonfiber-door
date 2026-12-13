@@ -9,7 +9,7 @@
 
 ## What this repo is
 
-The guarded door: `ghcr.io/lemonfiber/door`, which `plugin-door` runs (`OPS-R93`). One
+The guarded door: `ghcr.io/lemonfiber/door`, which `lemonfiber-plugins/door` runs (`OPS-R93`). One
 Rust crate that serves the household's ports, 8096 plain and 8920 encrypted, and
 speaks `stream.guard@1` to the core on 8081, as its own upstream
 ([ADR-0056](https://github.com/lemonfiber/spec/blob/main/00-overview/decisions/0056-the-guarded-door-is-a-rust-service-that-checks-the-request-it-forwards.md)).
@@ -86,6 +86,6 @@ See the spec:
 - **No `unwrap`, `expect`, `panic` or indexing** outside tests. The lints in
   `Cargo.toml` are the core's, and every line the tests can reach is reached.
 - **Every base image is pinned by tag and digest** (ADR-0025).
-- **The manifest is `plugin-door`'s.** Its posture and its recordings live there, and a
+- **The manifest is `lemonfiber-plugins/door`'s.** Its posture and its recordings live there, and a
   change here is proved against that manifest's `main`.
 - **No Python here.** Every check is this crate's or spec's shared workflows'.

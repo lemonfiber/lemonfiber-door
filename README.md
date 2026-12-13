@@ -8,7 +8,7 @@ refuses what no question covers. What it enforces is the declaration lemonfiber 
 to it over the `stream.guard` contract, which it speaks itself.
 
 This repository builds `ghcr.io/lemonfiber/door`. You do not run it yourself:
-[`plugin-door`](https://github.com/lemonfiber/plugin-door) runs it and pins it by digest.
+[`lemonfiber-plugins/door`](https://github.com/lemonfiber-plugins/door) runs it and pins it by digest.
 
 ## What is here
 
@@ -30,12 +30,12 @@ just ci
 
 Its format, its lints, its tests with every line they can reach reached, its dependency
 policy, spelling and links. The image is built and run under the posture
-`plugin-door`'s manifest declares in CI.
+`lemonfiber-plugins/door`'s manifest declares in CI.
 
 ## How it is published
 
 A commit on `main` that changes what the image is built from builds `linux/amd64` and
-`linux/arm64` under one index, tagged `main-<commit>`, and moves `plugin-door`'s pin to
+`linux/arm64` under one index, tagged `main-<commit>`, and moves `lemonfiber-plugins/door`'s pin to
 it on a pull request there. The release train never tags this repository. The
 specification has the details:
 [`30-repos/lemonfiber-door.md`](https://github.com/lemonfiber/spec/blob/main/30-repos/lemonfiber-door.md).

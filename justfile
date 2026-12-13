@@ -8,7 +8,7 @@ hooks:
     @echo "hooks on: .githooks/commit-msg, .githooks/pre-push"
 
 # The gates that need nothing but this tree, in CI's order. The image, built and run
-# under the posture plugin-door's manifest declares, runs in CI.
+# under the posture lemonfiber-plugins/door's manifest declares, runs in CI.
 ci: hooks fmt clippy test coverage deny typos links
 
 # The door's format.

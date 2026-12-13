@@ -2,7 +2,7 @@
 #
 # Each row records this repository's own share of the requirement: `done` where that
 # share is built and tested here, `partial` where part of it is, `open` where none of
-# it is yet. Where a requirement also binds the core, `plugin-door` or the media
+# it is yet. Where a requirement also binds the core, `lemonfiber-plugins/door` or the media
 # server's plugin, their trackers record those shares. The release gate and the
 # no-stubs gate read this file, and a `partial` or `open` row here holds the
 # requirement open; a pull request that changes whether this share is met changes its
