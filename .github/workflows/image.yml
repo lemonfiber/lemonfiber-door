@@ -20,7 +20,7 @@ jobs:
       packages: write
       id-token: write
       attestations: write
-    uses: lemonfiber/spec/.github/workflows/first-party-image.yml@c406d3736e1c4035187c3d5e26607f939a726c38 # v1.0.201
+    uses: lemonfiber/spec/.github/workflows/first-party-image.yml@1cd0bb4647746c24d7f0693d0372dae1d6218bd5 # v1.0.202
     with:
       pinned_in: lemonfiber-plugins/door
     secrets:
