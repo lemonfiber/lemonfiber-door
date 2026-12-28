@@ -91,10 +91,13 @@ fn server(at: &str) -> String {
 
 /// What kept a connection from being made, as the platform says it.
 fn why(error: &Error) -> String {
-    std::iter::successors(error.source(), |why| why.source())
-        .map(ToString::to_string)
-        .collect::<Vec<_>>()
-        .join(": ")
+    let mut said = Vec::new();
+    let mut next = error.source();
+    while let Some(why) = next {
+        said.push(why.to_string());
+        next = why.source();
+    }
+    said.join(": ")
 }
 
 /// Say `line` where the engine keeps what a container says.

@@ -22,6 +22,10 @@ impl Said {
     }
 }
 
+/// Longer than a door takes to give a connection up, which where a held port swallows a
+/// connection rather than refusing it is how one is lost.
+const PATIENT: Duration = Duration::from_secs(60);
+
 /// A door enforcing `guarded`, with every line it says.
 async fn telling(guarded: &Guarded) -> (Running, Said) {
     let scratch = Scratch::new();
@@ -32,7 +36,7 @@ async fn telling(guarded: &Guarded) -> (Running, Said) {
     assert!(holding.guard(guarded).await.is_ok());
     let said = Said::default();
     let heard = said.clone();
-    let mut door = Door::answered_within(holding, Duration::from_secs(1));
+    let mut door = Door::answered_within(holding, PATIENT);
     door.reaching = Reaching::telling(move |line| {
         if let Ok(mut said) = heard.0.lock() {
             said.push(line.to_owned());
@@ -61,7 +65,11 @@ async fn a_media_server_lost_and_back_is_said_once_each() {
         line.starts_with(&format!("door: {at} is not reached, ")),
         "{line}"
     );
-    assert!(line.contains("refused"), "it says why: {line}");
+    assert!(
+        line.split_once("answered 502: ")
+            .is_some_and(|(_, why)| !why.is_empty()),
+        "it says why: {line}"
+    );
 
     let _back = gone.media_server();
     for _ in 0..3 {
