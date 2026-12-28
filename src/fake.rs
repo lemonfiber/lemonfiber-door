@@ -101,7 +101,18 @@ pub(crate) async fn pass_service() -> Fake {
 pub(crate) struct Unanswering {
     /// Where it is.
     pub(crate) at: SocketAddr,
-    _held: tokio::net::TcpSocket,
+    held: tokio::net::TcpSocket,
+}
+
+impl Unanswering {
+    /// A media server listening there from now on.
+    pub(crate) fn media_server(self) -> Fake {
+        let listener = self
+            .held
+            .listen(16)
+            .unwrap_or_else(|why| unreachable!("a held port is listened on: {why}"));
+        listening(listener, Kind::MediaServer)
+    }
 }
 
 /// An address nothing answers at while it is held.
@@ -115,7 +126,7 @@ pub(crate) fn unanswering() -> Unanswering {
     let at = held
         .local_addr()
         .unwrap_or_else(|why| unreachable!("a bound port has an address: {why}"));
-    Unanswering { at, _held: held }
+    Unanswering { at, held }
 }
 
 /// An address nothing listens on.
@@ -132,6 +143,10 @@ async fn started(kind: Kind) -> Fake {
     let listener = TcpListener::bind("127.0.0.1:0")
         .await
         .unwrap_or_else(|why| unreachable!("a port is bound: {why}"));
+    listening(listener, kind)
+}
+
+fn listening(listener: TcpListener, kind: Kind) -> Fake {
     let at = listener
         .local_addr()
         .unwrap_or_else(|why| unreachable!("it has an address: {why}"));
