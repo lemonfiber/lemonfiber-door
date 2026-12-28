@@ -85,8 +85,8 @@ impl Reaching {
 fn server(at: &str) -> String {
     let at = at.parse::<Uri>().unwrap_or_default();
     let host = at.host().unwrap_or_default();
-    at.port_u16()
-        .map_or_else(|| host.to_owned(), |port| format!("{host}:{port}"))
+    let port = at.port_u16().map(|port| format!(":{port}"));
+    format!("{host}{}", port.unwrap_or_default())
 }
 
 /// What kept a connection from being made, as the platform says it.
