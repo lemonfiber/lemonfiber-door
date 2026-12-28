@@ -21,6 +21,7 @@ use lemonfiber_sidecar::pass::{FORWARDED as FORWARDED_URI, SESSION};
 use crate::client;
 use crate::holding::Holding;
 use crate::playlist::{self, Origin};
+use crate::reaching::Reaching;
 use crate::rules::{self, Carrying, Check, Decision, Going, Presenting, Writing, REFUSED};
 
 /// What the door answers with.
@@ -87,6 +88,7 @@ pub(crate) struct Door {
     asking: Client<HttpConnector, Empty<Bytes>>,
     forwarding: Client<HttpConnector, Incoming>,
     answering: Duration,
+    reaching: Reaching,
 }
 
 /// Where a request arrived, and from whom.
@@ -116,6 +118,7 @@ impl Door {
             asking: built.build(connector.clone()),
             forwarding: built.build(connector),
             answering,
+            reaching: Reaching::default(),
         }
     }
 
@@ -216,8 +219,8 @@ impl Door {
             *request.headers_mut() = carried.clone();
             let answer = tokio::time::timeout(self.answering, self.asking.request(request))
                 .await
-                .map_err(|_| UNANSWERED)?
-                .map_err(|_| UNREACHED)?;
+                .map_err(|_| UNANSWERED)?;
+            let answer = self.reaching.heard(question.to, answer).ok_or(UNREACHED)?;
             rules::answered(
                 question.answers,
                 question.carrying,
@@ -298,7 +301,8 @@ impl Door {
         *onward.uri_mut() = to;
         *onward.version_mut() = Version::HTTP_11;
         *onward.headers_mut() = headers;
-        let Ok(mut answer) = self.forwarding.request(onward).await else {
+        let answered = self.forwarding.request(onward).await;
+        let Some(mut answer) = self.reaching.heard(upstream, answered) else {
             return status(UNREACHED);
         };
         answer.headers_mut().remove(SESSION);
