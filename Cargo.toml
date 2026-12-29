@@ -21,10 +21,10 @@ http-body-util = "0.1"
 hyper = { version = "1", features = ["client", "server", "http1", "http2"] }
 hyper-util = { version = "0.1", default-features = false, features = ["client-legacy", "http1", "http2", "server-auto", "tokio"] }
 # The contract it speaks and the kit that serves it, from the core at a pinned commit.
-lemonfiber-adapter-kit = { git = "https://github.com/lemonfiber/lemonfiber", rev = "7bca914a5461468820ba774b3e9326d1d20fc138" }
-lemonfiber-contract = { git = "https://github.com/lemonfiber/lemonfiber", rev = "7bca914a5461468820ba774b3e9326d1d20fc138" }
-lemonfiber-ports = { git = "https://github.com/lemonfiber/lemonfiber", rev = "7bca914a5461468820ba774b3e9326d1d20fc138" }
-lemonfiber-sidecar = { git = "https://github.com/lemonfiber/lemonfiber", rev = "7bca914a5461468820ba774b3e9326d1d20fc138" }
+lemonfiber-adapter-kit = { git = "https://github.com/lemonfiber/lemonfiber", rev = "587c3167ec2c1257e0b2cbf54e0faf4e2aa2b73b" }
+lemonfiber-contract = { git = "https://github.com/lemonfiber/lemonfiber", rev = "587c3167ec2c1257e0b2cbf54e0faf4e2aa2b73b" }
+lemonfiber-ports = { git = "https://github.com/lemonfiber/lemonfiber", rev = "587c3167ec2c1257e0b2cbf54e0faf4e2aa2b73b" }
+lemonfiber-sidecar = { git = "https://github.com/lemonfiber/lemonfiber", rev = "587c3167ec2c1257e0b2cbf54e0faf4e2aa2b73b" }
 regex = "1"
 regex-syntax = "0.8"
 ring = "0.17"
