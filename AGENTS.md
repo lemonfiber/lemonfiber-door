@@ -40,20 +40,17 @@ See the spec:
 - **It fails closed.** Until the core applies an envelope it answers `503` to every
   household request, and an envelope it cannot compile is refused and never held.
 - **A key lemonfiber made at the media server opens nothing here.** The door holds each as
-  its SHA-256 alone. Before anything is asked or forwarded it searches the target, the
-  host and every header, as they came and with percent-encoding undone once, and answers
-  `403` where a key stands in any of them (`ARCH-R1038`). Under a declared token shape of
-  one length it looks at every stretch of that length; under one of no one length, at every
-  whole run of bytes a token may hold, so a key with such a byte written against it is
-  not found there.
-- **A key it cannot look for never stops it.** An envelope is enforced whatever it names in
-  `kept_out`, and `guarding` answers the keys the door looks for, so the core reads which
-  it does not.
+  its SHA-256 alone, searches the target, the host and every header for one before
+  anything is asked or forwarded, as they came and with percent-encoding undone once, and
+  answers `403` where one stands (`ARCH-R1038`). It looks at every stretch of the declared
+  token's length, or where that has no one length at every whole run of bytes a token may
+  hold, so a key with such a byte written against it is not found there.
+- **A key it cannot look for never stops it**: `guarding` answers the keys the door looks
+  for, and the core reads there which it does not.
 - **A request it cannot search whole is refused**, `431`: one beyond 64 KiB, and one with
-  more than 2,048 stretches that could be a key. That bounds what the search costs.
-- **A try is kept as the key's SHA-256, an address, two moments and a count**, and never
-  as anything else the request carried: the newest hundred, each for 30 days after its
-  last, written at most once a minute.
+  more than 2,048 stretches that could be a key.
+- **A try is kept as the key's SHA-256, an address, two moments and a count**, and nothing
+  else: the newest hundred, each for 30 days after its last, written once a minute at most.
 - **It reads the target as it arrived and forwards that target.** Every pattern is
   matched against the path as it arrived and decoded once; a byte or live-stream path
   carries no `%` at all; what goes on is the checked target, byte for byte, with only
@@ -76,16 +73,15 @@ See the spec:
   headers or readable body still hold the session is answered `502`.
 - **A websocket needs a member.** Where the declaration names `known_at`, a request to open
   one is asked about there with the token it carries, wherever the declaration names one
-  read from. None, or a `401` there, is answered `403`; anything else but `200` is answered
-  `503`, so an app does not take itself for signed out. No other upgrade is passed on.
-  Each refusal is counted, and the log says how many without a token or an address.
+  read from: none, or a `401` there, is answered `403`, anything else but `200` is `503`. No
+  other upgrade is passed on. The log counts refusals without a token or an address.
 - **A live stream named in a query parameter is a route the media server serves an item
   on too**, so the item a byte path places there is asked about with the member's token
   beside the pass.
-- **A request carries one member's token**: it is read from the bearer header, the
-  header it is presented in, each token parameter, each token header and each field of a
-  header the declaration names; the same token in several of them is one token, and different tokens, one place
-  carrying a token twice, another spelling and another shape are refused. An
+- **A request carries one member's token**, read from the bearer header, the header it is
+  presented in and each token parameter, header and field the declaration names. The same
+  one in several places is one token; different tokens, one place carrying a token twice,
+  another spelling and another shape are refused. An
   `Authorization` header naming the bearer scheme, in any case and after any leading
   space, with anything but one space and a token of the declared shape after it is
   refused on every path, and nothing is asked or forwarded. A value in the
