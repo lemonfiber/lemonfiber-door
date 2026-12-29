@@ -5,6 +5,7 @@
 pub(crate) mod client;
 mod door;
 pub(crate) mod holding;
+pub(crate) mod joining;
 pub(crate) mod keeping;
 #[doc(hidden)]
 pub mod kept;

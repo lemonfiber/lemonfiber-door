@@ -104,6 +104,7 @@ pub(crate) fn declared() -> Declared {
             parameters: vec!["ApiKey".to_owned(), "api_key".to_owned()],
             headers: Vec::new(),
             fields: Vec::new(),
+            known_at: None,
         },
         locations: Locations {
             stream: "{base}/Videos/{item}/master.m3u8".to_owned(),
@@ -136,6 +137,13 @@ pub(crate) fn fielded() -> Declared {
         })
         .to_vec();
     declared
+}
+
+/// The envelope around [`fielded`] naming where a member is told apart.
+pub(crate) fn telling_members() -> Guarded {
+    let mut declared = fielded();
+    declared.token.known_at = Some("/System/Endpoint".to_owned());
+    guarded(declared)
 }
 
 /// The envelope around [`fielded`] keeping [`KEY`] out.

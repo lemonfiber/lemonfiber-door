@@ -24,6 +24,7 @@ See the spec:
 | `holding` | The envelope the core applies, kept owner-only under `/state`, and the certificate's digest |
 | `kept` | The keys kept out, each as its SHA-256, and the search of a request for one |
 | `tries` | Who tried a key kept out, kept under `/state` |
+| `joining` | How many websockets were refused for want of a member |
 | `keeping` | A file of `/state` written whole and owner-only |
 | `serving` | Asking the question or the pass service, and forwarding the target checked |
 | `playlist` | A playlist served on a pass, the pass written into every address it holds |
@@ -69,6 +70,11 @@ See the spec:
   forwards**, in a header and never in the query. It is never logged and never answered
   back: a playlist served on a pass loses every token parameter, and an answer whose
   headers or readable body still hold the session is answered `502`.
+- **A websocket needs a member.** Where the declaration names `known_at`, a request to open
+  one is asked about there with the token it carries, wherever the declaration names one
+  read from. None, or a `401` there, is answered `403`; anything else but `200` is answered
+  `503`, so an app does not take itself for signed out. No other upgrade is passed on.
+  Each refusal is counted, and the log says how many without a token or an address.
 - **A live stream named in a query parameter is a route the media server serves an item
   on too**, so the item a byte path places there is asked about with the member's token
   beside the pass.

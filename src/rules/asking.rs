@@ -97,30 +97,33 @@ impl Rules {
         pairs: &[Pair<'_>],
         bearer: Option<&str>,
     ) -> Vec<String> {
-        let tokens: Vec<&str> = pairs
-            .iter()
-            .filter(|pair| {
-                self.token_parameters()
-                    .any(|declared| declared == pair.name)
-            })
-            .map(|pair| pair.raw)
-            .collect();
-        let put = self.put(bearer);
         items
             .iter()
-            .map(|item| {
-                let mut asked = question.path.replace(ITEM_PLACE, item);
-                let mut joiner = if asked.contains('?') { '&' } else { '?' };
-                for raw in &tokens {
-                    let _ = write!(asked, "{joiner}{raw}");
-                    joiner = '&';
-                }
-                if let Some((parameter, value)) = put {
-                    let _ = write!(asked, "{joiner}{parameter}={}", encoded(value));
-                }
-                asked
-            })
+            .map(|item| self.bearing(question.path.replace(ITEM_PLACE, item), pairs, bearer))
             .collect()
+    }
+
+    /// `asked`, a path asked of the media server, carrying the token parameters among
+    /// `pairs` and the token put in the query where the declaration presents it there.
+    pub(super) fn bearing(
+        &self,
+        mut asked: String,
+        pairs: &[Pair<'_>],
+        bearer: Option<&str>,
+    ) -> String {
+        let mut joiner = if asked.contains('?') { '&' } else { '?' };
+        let tokens = pairs.iter().filter(|pair| {
+            self.token_parameters()
+                .any(|declared| declared == pair.name)
+        });
+        for pair in tokens {
+            let _ = write!(asked, "{joiner}{}", pair.raw);
+            joiner = '&';
+        }
+        if let Some((parameter, value)) = self.put(bearer) {
+            let _ = write!(asked, "{joiner}{parameter}={}", encoded(value));
+        }
+        asked
     }
 
     /// The question to the adapter about each of `items` in `space`, and what it carries:

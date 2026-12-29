@@ -102,6 +102,6 @@ fn why(error: &Error) -> String {
 
 /// Say `line` where the engine keeps what a container says.
 #[expect(clippy::print_stderr)]
-fn printed(line: &str) {
+pub(crate) fn printed(line: &str) {
     eprintln!("{line}");
 }

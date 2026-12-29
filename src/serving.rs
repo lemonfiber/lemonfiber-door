@@ -20,10 +20,11 @@ use lemonfiber_sidecar::pass::{FORWARDED as FORWARDED_URI, SESSION};
 
 use crate::client;
 use crate::holding::Holding;
+use crate::joining::{Joining, Unjoined};
 use crate::kept::Sought;
 use crate::playlist::{self, Origin};
 use crate::reaching::Reaching;
-use crate::rules::{self, Carrying, Check, Decision, Going, Presenting, Writing, REFUSED};
+use crate::rules::{self, Carrying, Check, Decision, Going, Joined, Presenting, Writing, REFUSED};
 use crate::tries;
 
 /// What the door answers with.
@@ -43,6 +44,13 @@ const UNREACHED: u16 = 502;
 
 /// The status a request is answered with where the media server does not answer in time.
 const UNANSWERED: u16 = 504;
+
+/// The status a websocket is refused with where the media server does not say whether it
+/// accepts the token it carries.
+const UNSAID: u16 = 503;
+
+/// The one protocol a connection is upgraded to.
+const WEBSOCKET: &str = "websocket";
 
 /// The status a request longer than the door searches is answered with.
 const TOO_LONG: u16 = 431;
@@ -94,6 +102,7 @@ pub(crate) struct Door {
     forwarding: Client<HttpConnector, Incoming>,
     answering: Duration,
     reaching: Reaching,
+    joining: Joining,
 }
 
 /// Where a request arrived, and from whom.
@@ -124,6 +133,7 @@ impl Door {
             forwarding: built.build(connector),
             answering,
             reaching: Reaching::default(),
+            joining: Joining::default(),
         }
     }
 
@@ -173,6 +183,9 @@ impl Door {
             .map(|(name, value)| (name.as_str(), value.as_bytes()))
             .collect();
         let method = request.method().as_str();
+        let joined = websocket(request.headers())
+            .then(|| rules.joined(&raw, &authorization, &headers))
+            .unwrap_or(Joined::Unasked);
         let going = match rules.decide(method, &raw, &authorization, &headers) {
             Decision::Refuse(refused) => return status(refused),
             Decision::Forward(going) => going,
@@ -187,6 +200,12 @@ impl Door {
         let Some(headers) = outgoing(&request, &going.presenting, client) else {
             return status(REFUSED);
         };
+        if let Err(refused) = self
+            .joined(&rules.guarded().upstream, joined, &headers)
+            .await
+        {
+            return status(refused);
+        }
         if let Some(at) = &going.pass_service {
             if let Err(refused) = self.passed(at, &raw).await {
                 return status(refused);
@@ -243,6 +262,39 @@ impl Door {
         Ok(())
     }
 
+    /// Whether the media server at `upstream` accepts the token a request to open a
+    /// websocket carries in `headers`, asked as `joined` says; the status it is refused
+    /// with where not, each refusal counted.
+    async fn joined(&self, upstream: &str, joined: Joined, headers: &HeaderMap) -> Result<(), u16> {
+        let asked = match joined {
+            Joined::Unasked => return Ok(()),
+            Joined::Nobody => {
+                self.joining.refused(Unjoined::Nobody);
+                return Err(REFUSED);
+            }
+            Joined::Asked(asked) => asked,
+        };
+        let mut request = Request::new(Empty::new());
+        *request.uri_mut() = uri(upstream, &asked).ok_or(UNSAID)?;
+        *request.headers_mut() = carried(&Carrying::Request, headers).unwrap_or_default();
+        let answer = tokio::time::timeout(self.answering, self.asking.request(request)).await;
+        let said = answer
+            .ok()
+            .and_then(|answer| self.reaching.heard(upstream, answer))
+            .map(|answer| answer.status());
+        match said {
+            Some(StatusCode::OK) => Ok(()),
+            Some(StatusCode::UNAUTHORIZED) => {
+                self.joining.refused(Unjoined::Nobody);
+                Err(REFUSED)
+            }
+            _ => {
+                self.joining.refused(Unjoined::Unknown);
+                Err(UNSAID)
+            }
+        }
+    }
+
     /// Whether the pass service at `at` says the pass the request `raw` names is good;
     /// anything but a yes, and no answer, is a refusal.
     async fn passed(&self, at: &str, raw: &str) -> Result<(), u16> {
@@ -286,13 +338,11 @@ impl Door {
         mut headers: HeaderMap,
         arrival: Arrival,
     ) -> Response<Body> {
-        let upgrading = upgrade(request.headers()) && going.writing.is_none();
+        let upgrading = websocket(request.headers()) && going.writing.is_none();
         let downstream = upgrading.then(|| hyper::upgrade::on(&mut request));
         if upgrading {
             headers.insert(header::CONNECTION, HeaderValue::from_static("upgrade"));
-            if let Some(protocol) = request.headers().get(header::UPGRADE) {
-                headers.insert(header::UPGRADE, protocol.clone());
-            }
+            headers.insert(header::UPGRADE, HeaderValue::from_static(WEBSOCKET));
         }
         let scheme = if arrival.encrypted { "https" } else { "http" };
         headers.insert(FORWARDED_PROTO, HeaderValue::from_static(scheme));
@@ -548,15 +598,20 @@ fn stripped(headers: &mut HeaderMap) {
     }
 }
 
-/// Whether `headers` ask to upgrade the connection.
-fn upgrade(headers: &HeaderMap) -> bool {
-    headers.contains_key(header::UPGRADE)
-        && headers
-            .get_all(header::CONNECTION)
-            .iter()
-            .filter_map(|value| value.to_str().ok())
-            .flat_map(|value| value.split(','))
-            .any(|token| token.trim().eq_ignore_ascii_case("upgrade"))
+/// Whether `headers` ask to upgrade the connection to a websocket, the one upgrade the
+/// door passes on.
+fn websocket(headers: &HeaderMap) -> bool {
+    names(headers, &header::UPGRADE, WEBSOCKET) && names(headers, &header::CONNECTION, "upgrade")
+}
+
+/// Whether a list `headers` hold under `header` names `one`, in any case.
+fn names(headers: &HeaderMap, header: &HeaderName, one: &str) -> bool {
+    headers
+        .get_all(header)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(','))
+        .any(|named| named.trim().eq_ignore_ascii_case(one))
 }
 
 /// The host `request` was sent to: its `Host` header, or the authority HTTP/2 carries.

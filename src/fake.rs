@@ -2,7 +2,8 @@
 //! of its own, recording every request it is sent.
 //!
 //! The media server answers a question, `/Items/<id>`, with the status the test set for
-//! that item, 200 where it set none, or after a minute where it set [`SLOW`]; `/socket`
+//! that item, 200 where it set none, or after a minute where it set [`SLOW`], and
+//! `/System/Endpoint` in the same way under that path; `/socket`
 //! with an upgrade that echoes what it is sent; a path ending in `.m3u8` with a playlist;
 //! and anything else with `200`, a body naming the target it was sent, and a session
 //! header the household must never see. The pass service answers `204` where the request
@@ -249,6 +250,11 @@ async fn answered(
                         .next()
                         .unwrap_or_default()
                         .to_owned()
+                })
+                .or_else(|| {
+                    target
+                        .starts_with("/System/Endpoint")
+                        .then(|| "/System/Endpoint".to_owned())
                 });
             let status = item
                 .and_then(|item| fake.statuses.lock().ok()?.get(&item).copied())

@@ -437,7 +437,7 @@ async fn an_upgraded_connection_is_joined_end_to_end() {
         .unwrap_or_else(|why| unreachable!("connected: {why}"));
     let _ = stream
         .write_all(
-            b"GET /socket HTTP/1.1\r\nHost: h\r\nConnection: Upgrade\r\nUpgrade: echo\r\n\r\n",
+            b"GET /socket HTTP/1.1\r\nHost: h\r\nConnection: Upgrade\r\nUpgrade: WebSocket\r\n\r\n",
         )
         .await;
     let mut head = vec![0_u8; 4096];
@@ -452,7 +452,7 @@ async fn an_upgraded_connection_is_joined_end_to_end() {
         .sent()
         .try_into()
         .unwrap_or_else(|_| unreachable!("one request"));
-    assert_eq!(forwarded.header("upgrade"), vec!["echo"]);
+    assert_eq!(forwarded.header("upgrade"), vec!["websocket"]);
     drop(stream);
     tokio::time::sleep(Duration::from_millis(100)).await;
 }
@@ -468,7 +468,7 @@ async fn an_upgrade_the_media_server_declines_is_answered_as_it_answered() {
     let (code, _) = get(
         door.at,
         "/web",
-        &["Upgrade: echo", "Connection: upgrade, close"],
+        &["Upgrade: websocket", "Connection: upgrade, close"],
     )
     .await;
     assert_eq!(code, 200);
@@ -818,6 +818,7 @@ async fn a_token_in_a_header_the_request_has_dropped_on_its_way_is_never_read() 
     assert!(only.header("x-plex-token").is_empty(), "{only:?}");
 }
 
+mod joining;
 mod keeping_out;
 mod live;
 mod opening;

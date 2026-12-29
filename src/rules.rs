@@ -776,7 +776,10 @@ fn bounded_as(built: &str, pattern: &str, any_case: bool) -> Result<Regex, Uncom
 
 mod asking;
 mod fields;
+mod joining;
 mod reading;
+
+pub(crate) use joining::Joined;
 
 #[cfg(test)]
 mod tests;
