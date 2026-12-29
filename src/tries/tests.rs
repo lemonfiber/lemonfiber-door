@@ -30,8 +30,8 @@ async fn once(scratch: &Scratch, wanted: impl Fn(&[Tried]) -> bool) -> Vec<Tried
         if wanted(&read) || std::time::Instant::now() > until {
             return read;
         }
-        let waited = tokio::task::spawn_blocking(|| std::thread::sleep(Duration::from_millis(5)));
-        assert!(waited.await.is_ok());
+        let rested = tokio::task::spawn_blocking(|| std::thread::sleep(Duration::from_millis(5)));
+        assert!(rested.await.is_ok());
     }
 }
 

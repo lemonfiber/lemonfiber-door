@@ -178,9 +178,11 @@ impl Door {
             .map(|(name, value)| (name.as_str(), value.as_bytes()))
             .collect();
         let method = request.method().as_str();
-        let joined = websocket(request.headers())
-            .then(|| rules.joined(&raw, &authorization, &headers))
-            .unwrap_or(Joined::Unasked);
+        let joined = if websocket(request.headers()) {
+            rules.joined(&raw, &authorization, &headers)
+        } else {
+            Joined::Unasked
+        };
         let going = match rules.decide(method, &raw, &authorization, &headers) {
             Decision::Refuse(refused) => return status(refused),
             Decision::Forward(going) => going,
