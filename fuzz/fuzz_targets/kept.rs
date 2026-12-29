@@ -16,9 +16,7 @@ struct Input<'a> {
 }
 
 fuzz_target!(|input: Input<'_>| {
-    let Ok(kept) = Kept::of(&[KEY_SHA256.to_owned()], "^[0-9a-f]{32}$") else {
-        unreachable!("the key is one a door keeps out");
-    };
+    let kept = Kept::of(&[KEY_SHA256.to_owned()], "^[0-9a-f]{32}$");
     let mut part = input.before.to_vec();
     if input.carried {
         for (at, byte) in KEY.bytes().enumerate() {

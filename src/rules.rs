@@ -220,27 +220,19 @@ pub(crate) enum Decision {
     Open(Box<Opening>),
 }
 
-/// Why an envelope cannot be compiled.
+/// Why an envelope cannot be compiled: the pattern that does not compile.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Uncompiled {
-    /// This pattern does not compile.
-    Pattern(String),
-    /// The keys it keeps out cannot be looked for, for this reason.
-    Keys(&'static str),
-}
+pub(crate) struct Uncompiled(pub(crate) String);
 
 impl From<Uncompiled> for String {
     fn from(uncompiled: Uncompiled) -> Self {
-        match uncompiled {
-            Uncompiled::Pattern(pattern) => format!("the pattern {pattern} does not compile"),
-            Uncompiled::Keys(why) => why.to_owned(),
-        }
+        format!("the pattern {} does not compile", uncompiled.0)
     }
 }
 
 impl Rules {
-    /// `guarded`, compiled.
-    pub(crate) fn of(guarded: Guarded) -> Result<Self, Uncompiled> {
+    /// `guarded`, compiled, naming of the keys it keeps out those the door looks for.
+    pub(crate) fn of(mut guarded: Guarded) -> Result<Self, Uncompiled> {
         let declared: &Declared = &guarded.declared;
         let refused = declared
             .refused
@@ -303,7 +295,8 @@ impl Rules {
             })
             .collect::<Result<_, Uncompiled>>()?;
         let token = whole(&declared.token.shape)?;
-        let kept = Kept::of(&guarded.kept_out, &declared.token.shape).map_err(Uncompiled::Keys)?;
+        let kept = Kept::of(&guarded.kept_out, &declared.token.shape);
+        guarded.kept_out = kept.keys();
         Ok(Self {
             guarded,
             refused,
@@ -778,7 +771,7 @@ fn bounded_as(built: &str, pattern: &str, any_case: bool) -> Result<Regex, Uncom
         .size_limit(COMPILED_MOST)
         .case_insensitive(any_case)
         .build()
-        .map_err(|_| Uncompiled::Pattern(pattern.to_owned()))
+        .map_err(|_| Uncompiled(pattern.to_owned()))
 }
 
 mod asking;

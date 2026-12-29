@@ -2,8 +2,9 @@
 //! uses through the door: each held as its SHA-256 alone, and a request searched for one
 //! as it came and with percent-encoding undone.
 //!
-//! A key is of the one length the declared token shape has, so every stretch of that
-//! length made of bytes the shape allows is hashed and compared.
+//! Where the declared token shape has one length, every stretch of that length made of
+//! bytes the shape allows is hashed and compared. Where it has none, every whole run of
+//! such bytes is: a reader of a token of any length takes the run it stands in.
 
 use regex_syntax::hir::{Class, Hir, HirKind};
 use ring::digest::{digest, SHA256};
@@ -14,24 +15,14 @@ use crate::target::unescaped;
 /// The most of a request the door reads, in bytes: its target and every header.
 pub const MOST: usize = 64 << 10;
 
-/// The most stretches the door hashes that begin inside a longer run of bytes a key may
-/// hold; a run exactly as long as a key adds none.
-pub const SURPLUS: usize = 1 << 10;
+/// The most stretches of one request the door hashes.
+pub const STRETCHES: usize = 2 << 10;
 
-/// The most keys an envelope keeps out.
+/// The most keys the door looks for.
 const KEYS_MOST: usize = 64;
 
 /// The digits of a SHA-256 in hexadecimal.
 const DIGITS: usize = 64;
-
-/// Why an envelope's keys are refused where one is no SHA-256.
-const NO_DIGEST: &str = "a key it keeps out is not named by a SHA-256 in lower-case hexadecimal";
-
-/// Why an envelope's keys are refused where there are more than [`KEYS_MOST`].
-const TOO_MANY: &str = "it keeps out more keys than the door compares";
-
-/// Why an envelope's keys are refused where they have no one length.
-const NO_LENGTH: &str = "it keeps keys out, and the token shape it declares has no one length";
 
 /// What a request searched for a key is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,49 +35,46 @@ pub enum Sought<'a> {
     Beyond,
 }
 
-/// The keys kept out, and what a stretch that could be one is made of.
+/// The keys kept out, and what a stretch that could be one is.
 #[derive(Debug)]
 pub struct Kept {
     keys: Vec<(String, Vec<u8>)>,
-    length: usize,
+    least: usize,
+    most: Option<usize>,
     allowed: Vec<bool>,
 }
 
 impl Kept {
-    /// The keys whose SHA-256 `keys` gives, each a token of `shape`.
-    ///
-    /// # Errors
-    ///
-    /// Where one is no SHA-256 in lower-case hexadecimal, there are more than the door
-    /// compares, or `shape` has no one length.
-    pub fn of(keys: &[String], shape: &str) -> Result<Self, &'static str> {
-        if keys.is_empty() {
-            return Ok(Self {
+    /// The keys whose SHA-256 `keys` gives, each a token of `shape`: those the door can
+    /// look for, being named by a SHA-256 in lower-case hexadecimal and among the first
+    /// it compares, and none where `shape` cannot be read.
+    #[must_use]
+    pub fn of(keys: &[String], shape: &str) -> Self {
+        let Ok(shape) = regex_syntax::parse(shape) else {
+            return Self {
                 keys: Vec::new(),
-                length: 0,
+                least: 1,
+                most: None,
                 allowed: Vec::new(),
-            });
-        }
-        if keys.len() > KEYS_MOST {
-            return Err(TOO_MANY);
-        }
-        let keys = keys
-            .iter()
-            .map(|key| Some((key.clone(), named(key)?)))
-            .collect::<Option<_>>()
-            .ok_or(NO_DIGEST)?;
-        let shape = regex_syntax::parse(shape).map_err(|_| NO_LENGTH)?;
+            };
+        };
         let within = shape.properties();
-        let length = within
-            .maximum_len()
-            .filter(|most| *most > 0 && within.minimum_len() == Some(*most))
-            .ok_or(NO_LENGTH)?;
-        let allowed = (0..=u8::MAX).map(|byte| allows(&shape, byte)).collect();
-        Ok(Self {
-            keys,
-            length,
-            allowed,
-        })
+        Self {
+            keys: keys
+                .iter()
+                .filter_map(|key| Some((key.clone(), named(key)?)))
+                .take(KEYS_MOST)
+                .collect(),
+            least: within.minimum_len().unwrap_or_default().max(1),
+            most: within.maximum_len(),
+            allowed: (0..=u8::MAX).map(|byte| allows(&shape, byte)).collect(),
+        }
+    }
+
+    /// The SHA-256 of each key it looks for.
+    #[must_use]
+    pub fn keys(&self) -> Vec<String> {
+        self.keys.iter().map(|(key, _)| key.clone()).collect()
     }
 
     /// What a request is whose target and headers are `parts`, each searched as it came
@@ -110,11 +98,11 @@ impl Kept {
                 .copied()
                 .chain(undone.iter().map(Vec::as_slice))
         };
-        if every().map(|part| self.surplus(part)).sum::<usize>() > SURPLUS {
+        let stretches = || every().flat_map(|part| self.stretches(part));
+        if stretches().nth(STRETCHES).is_some() {
             return Sought::Beyond;
         }
-        every()
-            .flat_map(|part| self.stretches(part))
+        stretches()
             .find_map(|stretch| self.key(stretch))
             .map_or(Sought::Clear, Sought::Found)
     }
@@ -132,15 +120,13 @@ impl Kept {
 
     /// Every stretch of `part` that could be a key.
     fn stretches<'p>(&'p self, part: &'p [u8]) -> impl Iterator<Item = &'p [u8]> {
+        let one_length = self.most == Some(self.least);
         self.runs(part)
-            .flat_map(move |run| run.windows(self.length))
-    }
-
-    /// How many stretches of `part` could be a key beyond the first of each run.
-    fn surplus(&self, part: &[u8]) -> usize {
-        self.runs(part)
-            .map(|run| run.len().saturating_sub(self.length))
-            .sum()
+            .filter(move |run| {
+                run.len() >= self.least
+                    && (one_length || self.most.is_none_or(|most| run.len() <= most))
+            })
+            .flat_map(move |run| run.windows(if one_length { self.least } else { run.len() }))
     }
 
     /// The SHA-256 of the key `stretch` is, every key compared whichever it is.

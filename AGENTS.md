@@ -41,11 +41,15 @@ See the spec:
 - **A key lemonfiber made at the media server opens nothing here.** The door holds each as
   its SHA-256 alone. Before anything is asked or forwarded it searches the target, the
   host and every header, as they came and with percent-encoding undone once, and answers
-  `403` where a key stands in any of them (`ARCH-R1038`). An envelope that keeps keys out
-  and declares a token shape of no one length is refused.
+  `403` where a key stands in any of them (`ARCH-R1038`). Under a declared token shape of
+  one length it looks at every stretch of that length; under one of no one length, at every
+  whole run of bytes a token may hold, so a key with such a byte written against it is
+  not found there.
+- **A key it cannot look for never stops it.** An envelope is enforced whatever it names in
+  `kept_out`, and `guarding` answers the keys the door looks for, so the core reads which
+  it does not.
 - **A request it cannot search whole is refused**, `431`: one beyond 64 KiB, and one with
-  more than 1,024 stretches that begin inside a longer run of bytes a key may hold. That
-  bounds what the search costs.
+  more than 2,048 stretches that could be a key. That bounds what the search costs.
 - **A try is kept as the key's SHA-256, an address, two moments and a count**, and never
   as anything else the request carried: the newest hundred, each for 30 days after its
   last, written at most once a minute.

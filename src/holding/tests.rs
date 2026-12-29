@@ -165,18 +165,28 @@ async fn the_certificate_presented_is_answered_by_its_digest() {
 }
 
 #[tokio::test]
-async fn keys_that_cannot_be_looked_for_are_refused_and_the_old_envelope_kept() {
-    let directory = Scratch::new();
-    let held = holding(&directory);
-    let guarded = fixtures::keeping_out();
-    assert!(held.guard(&guarded).await.is_ok());
-    let mut any_length = guarded.clone();
-    any_length.declared.token.shape = "^[0-9a-f]+$".to_owned();
-    assert!(refusal(held.guard(&any_length).await).contains("no one length"));
-    let mut unnamed = guarded.clone();
-    unnamed.kept_out = vec![fixtures::KEY.to_owned()];
-    assert!(refusal(held.guard(&unnamed).await).contains("SHA-256"));
-    assert_eq!(held.guarding().await.ok(), Some(Some(guarded)));
+async fn an_envelope_whose_keys_cannot_all_be_looked_for_is_enforced_and_answers_those_that_are() {
+    let whole = fixtures::keeping_out();
+    let mut unnamed = whole.clone();
+    unnamed.kept_out.insert(0, fixtures::KEY.to_owned());
+    let mut any_length = whole.clone();
+    any_length.declared.token.shape = "^[A-Za-z0-9_.-]{20,2048}$".to_owned();
+    for before in [None, Some(fixtures::guarded(fixtures::declared()))] {
+        for (handed, answered) in [(&unnamed, &whole), (&any_length, &any_length)] {
+            let directory = Scratch::new();
+            let held = holding(&directory);
+            if let Some(before) = &before {
+                assert!(held.guard(before).await.is_ok());
+            }
+            assert!(held.guard(handed).await.is_ok());
+            assert_eq!(held.guarding().await.ok(), Some(Some(answered.clone())));
+            assert!(held.rules().is_some());
+            assert_eq!(
+                holding(&directory).guarding().await.ok(),
+                Some(Some(answered.clone()))
+            );
+        }
+    }
 }
 
 #[tokio::test]
