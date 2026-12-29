@@ -58,6 +58,10 @@ See the spec:
   matched against the path as it arrived and decoded once; a byte or live-stream path
   carries no `%` at all; what goes on is the checked target, byte for byte, with only
   `lfpass` taken off and a token put in the query where the declaration says.
+- **It compares a path after putting it in order.** A path that goes on unasked is read
+  from each of its segments on, and refused where a declared byte, live-stream or refused
+  path begins at one. An exempt path, and the name of a web client's own file, is none
+  (`ARCH-R304`).
 - **It names no media server's routes.** What it enforces is the declaration in the
   envelope; nothing here knows Jellyfin.
 - **A live-stream path decides before a refused one.** A request a live-stream path
