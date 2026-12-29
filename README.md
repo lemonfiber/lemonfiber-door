@@ -37,6 +37,10 @@ token or an address:
 door: websockets refused since it started: 3 with no token the media server accepts, 0 because the media server did not say whether it does
 ```
 
+**What it does not hide.** Somebody who is signed in to Emby can ask who else is signed in,
+on which device and from which address. Jellyfin tells that to its administrators alone,
+and everybody else about their own devices.
+
 **One of lemonfiber's own keys.** The door refuses a request that carries a key lemonfiber
 made at the media server for a service of its own, and `lemonfiber doctor` names who tried.
 Two uses are not seen: one from inside the stack's networks or on this machine, which does
