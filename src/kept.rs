@@ -102,9 +102,8 @@ impl Kept {
         if stretches().nth(STRETCHES).is_some() {
             return Sought::Beyond;
         }
-        stretches()
-            .find_map(|stretch| self.key(stretch))
-            .map_or(Sought::Clear, Sought::Found)
+        let found = stretches().find_map(|stretch| self.key(stretch));
+        found.map_or(Sought::Clear, Sought::Found)
     }
 
     /// Every run of bytes of `part` a key may hold.
