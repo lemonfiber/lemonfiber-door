@@ -3,7 +3,9 @@
 //! Every pattern is matched against the path as its bytes arrived and as it reads
 //! decoded once, and holds where either matches. A byte or live-stream path carries no
 //! `%` at all, so the item or the stream it names is the same in both. An item found in
-//! a query value is read from that value decoded once, which then holds no `%`.
+//! a query value is read from that value decoded once, which then holds no `%`. A path that
+//! goes on unasked is read from each of its segments on as well, and refused where a
+//! declared path begins at one.
 
 use std::fmt::Write as _;
 
@@ -368,13 +370,7 @@ impl Rules {
                 return Decision::Refuse(REFUSED);
             }
             if bytes.exempt.iter().any(either) {
-                return Decision::Forward(Box::new(Going {
-                    target: forwarded(),
-                    presenting,
-                    check: Check::Nothing,
-                    pass_service: None,
-                    writing: None,
-                }));
+                return self.unasked(target.path, &decoded, forwarded(), presenting);
             }
             if !reading {
                 return Decision::Refuse(REFUSED);
@@ -397,13 +393,7 @@ impl Rules {
             }
             return self.opening(forwarded(), &pairs, presented);
         }
-        Decision::Forward(Box::new(Going {
-            target: forwarded(),
-            presenting,
-            check: Check::Nothing,
-            pass_service: None,
-            writing: None,
-        }))
+        self.unasked(target.path, &decoded, forwarded(), presenting)
     }
 
     /// A request carrying its pass in `pairs` and no session, `presented` saying whether it
@@ -762,6 +752,7 @@ fn bounded_as(built: &str, pattern: &str, any_case: bool) -> Result<Regex, Uncom
 }
 
 mod asking;
+mod ordering;
 mod reading;
 
 #[cfg(test)]
