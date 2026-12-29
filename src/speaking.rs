@@ -14,10 +14,17 @@ use crate::holding::Holding;
 /// What the door calls itself as the upstream it answers for.
 pub(crate) const UPSTREAM: &str = "lemonfiber door";
 
+/// The minor of the contract the door speaks.
+const MINOR: u32 = 1;
+
 /// What the door says it is: the one contract it speaks, for itself.
 pub(crate) fn about() -> About {
     About {
-        speaks: vec![lemonfiber_contract::spoken(guard::CAPABILITY, guard::MAJOR)],
+        speaks: vec![lemonfiber_contract::spoken_at(
+            guard::CAPABILITY,
+            guard::MAJOR,
+            MINOR,
+        )],
         upstream: UPSTREAM.to_owned(),
         releases: Vec::new(),
     }

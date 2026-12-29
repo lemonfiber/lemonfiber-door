@@ -163,3 +163,36 @@ async fn the_certificate_presented_is_answered_by_its_digest() {
         "{presented:?}"
     );
 }
+
+#[tokio::test]
+async fn keys_that_cannot_be_looked_for_are_refused_and_the_old_envelope_kept() {
+    let directory = Scratch::new();
+    let held = holding(&directory);
+    let guarded = fixtures::keeping_out();
+    assert!(held.guard(&guarded).await.is_ok());
+    let mut any_length = guarded.clone();
+    any_length.declared.token.shape = "^[0-9a-f]+$".to_owned();
+    assert!(refusal(held.guard(&any_length).await).contains("no one length"));
+    let mut unnamed = guarded.clone();
+    unnamed.kept_out = vec![fixtures::KEY.to_owned()];
+    assert!(refusal(held.guard(&unnamed).await).contains("SHA-256"));
+    assert_eq!(held.guarding().await.ok(), Some(Some(guarded)));
+}
+
+#[tokio::test]
+async fn who_tried_a_key_is_answered_after_a_restart_too() {
+    let directory = Scratch::new();
+    let held = holding(&directory);
+    assert_eq!(held.tried().await.ok(), Some(Vec::new()));
+    let from = std::net::IpAddr::from([192, 168, 1, 2]);
+    held.tries().noted("key", from, crate::tries::now());
+    let said = held.tried().await.unwrap_or_default();
+    assert_eq!(said.len(), 1);
+    for _ in 0..200 {
+        if holding(&directory).tried().await.ok().as_ref() == Some(&said) {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    unreachable!("the try was written");
+}

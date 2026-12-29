@@ -4,7 +4,7 @@
 use lemonfiber_ports::http::Method;
 use lemonfiber_ports::service::{
     Addressee, Answers, BytePath, Declared, Guarded, Held, LivePath, Locations, Naming, Ports,
-    Presentation, Question, Statuses, Token,
+    Presentation, Question, Statuses, Token, TokenField,
 };
 
 /// Where the tests' media server is.
@@ -103,6 +103,7 @@ pub(crate) fn declared() -> Declared {
             shape: HEX.to_owned(),
             parameters: vec!["ApiKey".to_owned(), "api_key".to_owned()],
             headers: Vec::new(),
+            fields: Vec::new(),
         },
         locations: Locations {
             stream: "{base}/Videos/{item}/master.m3u8".to_owned(),
@@ -118,6 +119,32 @@ pub(crate) fn declared() -> Declared {
     }
 }
 
+/// A key lemonfiber made at the tests' media server for a service of its own.
+pub(crate) const KEY: &str = "00112233445566778899aabbccddeeff";
+
+/// The declaration naming every place Jellyfin 10.11 reads a token from.
+pub(crate) fn fielded() -> Declared {
+    let mut declared = declared();
+    declared.token.headers = ["X-Emby-Token", "X-MediaBrowser-Token"]
+        .map(str::to_owned)
+        .to_vec();
+    declared.token.fields = ["Authorization", "X-Emby-Authorization"]
+        .map(|header| TokenField {
+            header: header.to_owned(),
+            schemes: vec!["MediaBrowser".to_owned(), "Emby".to_owned()],
+            field: "Token".to_owned(),
+        })
+        .to_vec();
+    declared
+}
+
+/// The envelope around [`fielded`] keeping [`KEY`] out.
+pub(crate) fn keeping_out() -> Guarded {
+    let mut guarded = guarded(fielded());
+    guarded.kept_out = vec![lemonfiber_ports::digest::sha256(KEY)];
+    guarded
+}
+
 /// The envelope the tests apply, around `declared`.
 pub(crate) fn guarded(declared: Declared) -> Guarded {
     Guarded {
@@ -126,6 +153,7 @@ pub(crate) fn guarded(declared: Declared) -> Guarded {
         adapter: None,
         proxy: PROXY.to_owned(),
         pass: PASS.to_owned(),
+        kept_out: Vec::new(),
     }
 }
 

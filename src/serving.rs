@@ -20,9 +20,11 @@ use lemonfiber_sidecar::pass::{FORWARDED as FORWARDED_URI, SESSION};
 
 use crate::client;
 use crate::holding::Holding;
+use crate::kept::Sought;
 use crate::playlist::{self, Origin};
 use crate::reaching::Reaching;
 use crate::rules::{self, Carrying, Check, Decision, Going, Presenting, Writing, REFUSED};
+use crate::tries;
 
 /// What the door answers with.
 pub(crate) type Body = BoxBody<Bytes, hyper::Error>;
@@ -41,6 +43,9 @@ const UNREACHED: u16 = 502;
 
 /// The status a request is answered with where the media server does not answer in time.
 const UNANSWERED: u16 = 504;
+
+/// The status a request longer than the door searches is answered with.
+const TOO_LONG: u16 = 431;
 
 /// The headers that name who and what the request came through, which the door writes.
 const FORWARDED_FOR: &str = "x-forwarded-for";
@@ -135,6 +140,21 @@ impl Door {
             .uri()
             .path_and_query()
             .map_or_else(String::new, |target| target.as_str().to_owned());
+        let forwarded: Vec<&[u8]> = request
+            .headers()
+            .get_all(FORWARDED_FOR)
+            .iter()
+            .map(HeaderValue::as_bytes)
+            .collect();
+        let client = client::client(arrival.peer.ip(), &forwarded, &rules.guarded().proxy);
+        match rules.kept().sought(&searched(&request)) {
+            Sought::Clear => {}
+            Sought::Found(key) => {
+                self.holding.tries().noted(key, client, tries::now());
+                return status(REFUSED);
+            }
+            Sought::Beyond => return status(TOO_LONG),
+        }
         let mut passing = request.headers().clone();
         stripped(&mut passing);
         let authorization: Vec<&[u8]> = passing
@@ -164,13 +184,6 @@ impl Door {
                 Err(refused) => return status(refused),
             },
         };
-        let forwarded: Vec<&[u8]> = request
-            .headers()
-            .get_all(FORWARDED_FOR)
-            .iter()
-            .map(HeaderValue::as_bytes)
-            .collect();
-        let client = client::client(arrival.peer.ip(), &forwarded, &rules.guarded().proxy);
         let Some(headers) = outgoing(&request, &going.presenting, client) else {
             return status(REFUSED);
         };
@@ -432,6 +445,28 @@ struct Question<'a> {
     answers: &'a lemonfiber_ports::service::Answers,
     /// What it carries besides its path.
     carrying: &'a Carrying,
+}
+
+/// Everything of `request` a key could stand in: its target, the host it was sent to, and
+/// every header's name and value.
+fn searched<B>(request: &Request<B>) -> Vec<&[u8]> {
+    let target = request.uri();
+    target
+        .authority()
+        .map(|authority| authority.as_str().as_bytes())
+        .into_iter()
+        .chain(
+            target
+                .path_and_query()
+                .map(|target| target.as_str().as_bytes()),
+        )
+        .chain(
+            request
+                .headers()
+                .iter()
+                .flat_map(|(name, value)| [name.as_str().as_bytes(), value.as_bytes()]),
+        )
+        .collect()
 }
 
 /// The headers a question carries, as `carrying` says: `headers`, the request's as the

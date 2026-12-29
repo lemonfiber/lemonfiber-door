@@ -149,7 +149,7 @@ fn a_query_pattern_that_does_not_compile_is_named() {
     });
     assert_eq!(
         Rules::of(fixtures::guarded(declared)).map(|_| ()),
-        Err(super::Uncompiled("(?P<item>".to_owned()))
+        Err(super::Uncompiled::Pattern("(?P<item>".to_owned()))
     );
 }
 

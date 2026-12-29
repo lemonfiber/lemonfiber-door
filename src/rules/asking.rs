@@ -17,7 +17,7 @@ use crate::target::{unreserved, Pair, Target};
 
 impl Rules {
     /// The question a request on `bytes` is asked about, or the status it is refused
-    /// with; a parameter naming another item spelt as `ignoring` in any case, the one a
+    /// with, as one whose token field holds no token is; a parameter naming another item spelt as `ignoring` in any case, the one a
     /// live-stream path covering the request names its live stream in, left unread.
     pub(super) fn asked(
         &self,
@@ -27,6 +27,9 @@ impl Rules {
         read: Read<'_>,
         ignoring: Option<&str>,
     ) -> Result<Check, u16> {
+        if read.misread {
+            return Err(REFUSED);
+        }
         let path = target.path;
         let item = match &bytes.query {
             None => bytes

@@ -41,11 +41,12 @@ pub async fn run(
 ) -> std::io::Result<()> {
     let certificates = Arc::new(Certificates::in_directory(config));
     let holding = Arc::new(Holding::in_directory(state, Arc::clone(&certificates)));
+    let tries = Arc::clone(holding.tries());
     let door = Arc::new(Door::new(Arc::clone(&holding)));
     let served = tls::served(certificates).map_err(std::io::Error::other)?;
     let plain = TcpListener::bind(ports.plain).await?;
     let encrypted = TcpListener::bind(ports.encrypted).await?;
-    let listening = [
+    let running = [
         tokio::spawn(listening::serve(
             plain,
             Arc::clone(&door),
@@ -58,13 +59,14 @@ pub async fn run(
             Some(TlsAcceptor::from(served)),
             Box::pin(std::future::pending()),
         )),
+        tokio::spawn(async move { tries.swept().await }),
     ];
     let ended = tokio::select! {
         () = stopped => Ok(()),
         contract = speaking::serve(ports.contract, config, holding) => contract,
     };
-    for listener in listening {
-        listener.abort();
+    for one in running {
+        one.abort();
     }
     ended
 }

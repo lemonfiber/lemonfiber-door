@@ -1,5 +1,5 @@
 # Fuzz targets for what the door reads from elsewhere: a playlist the media server
-# writes. Its own workspace, built with a nightly toolchain and a sanitizer, outside the
+# writes, and a request searched for a key kept out. Its own workspace, built with a nightly toolchain and a sanitizer, outside the
 # door's lint set.
 [package]
 name = "lemonfiber-door-fuzz"
@@ -24,6 +24,13 @@ members = ["."]
 [[bin]]
 name = "playlist"
 path = "fuzz_targets/playlist.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "kept"
+path = "fuzz_targets/kept.rs"
 test = false
 doc = false
 bench = false

@@ -13,6 +13,7 @@ use lemonfiber_ports::service::{
 use regex::{Regex, RegexBuilder};
 
 use self::reading::Read;
+use crate::kept::Kept;
 use crate::target::{self, Pair, Target};
 
 /// The group a byte path names its item with.
@@ -106,6 +107,7 @@ pub(crate) struct Rules {
     bytes: Vec<Bytes>,
     live: Vec<Live>,
     token: Regex,
+    kept: Kept,
 }
 
 /// Where a request's member token is presented to the media server.
@@ -218,13 +220,21 @@ pub(crate) enum Decision {
     Open(Box<Opening>),
 }
 
-/// Why an envelope cannot be compiled: the pattern that does not compile.
+/// Why an envelope cannot be compiled.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Uncompiled(pub(crate) String);
+pub(crate) enum Uncompiled {
+    /// This pattern does not compile.
+    Pattern(String),
+    /// The keys it keeps out cannot be looked for, for this reason.
+    Keys(&'static str),
+}
 
 impl From<Uncompiled> for String {
     fn from(uncompiled: Uncompiled) -> Self {
-        format!("the pattern {} does not compile", uncompiled.0)
+        match uncompiled {
+            Uncompiled::Pattern(pattern) => format!("the pattern {pattern} does not compile"),
+            Uncompiled::Keys(why) => why.to_owned(),
+        }
     }
 }
 
@@ -293,18 +303,25 @@ impl Rules {
             })
             .collect::<Result<_, Uncompiled>>()?;
         let token = whole(&declared.token.shape)?;
+        let kept = Kept::of(&guarded.kept_out, &declared.token.shape).map_err(Uncompiled::Keys)?;
         Ok(Self {
             guarded,
             refused,
             bytes,
             live,
             token,
+            kept,
         })
     }
 
     /// The envelope these rules were compiled from.
     pub(crate) const fn guarded(&self) -> &Guarded {
         &self.guarded
+    }
+
+    /// The keys nobody uses through the door.
+    pub(crate) const fn kept(&self) -> &Kept {
+        &self.kept
     }
 
     /// What a request with `method` on `raw`, its target as its bytes arrived, carrying
@@ -325,7 +342,10 @@ impl Rules {
         }
         let decoded = target::decoded(target.path);
         let pairs = target::pairs(target.query);
-        let Some((read, presenting)) = self.read(authorization, &pairs, headers) else {
+        let Some(fielded) = self.fielded(authorization, headers) else {
+            return Decision::Refuse(REFUSED);
+        };
+        let Some((read, presenting)) = self.read(authorization, &pairs, headers, &fielded) else {
             return Decision::Refuse(REFUSED);
         };
         let bearer = read.bearer;
@@ -758,10 +778,11 @@ fn bounded_as(built: &str, pattern: &str, any_case: bool) -> Result<Regex, Uncom
         .size_limit(COMPILED_MOST)
         .case_insensitive(any_case)
         .build()
-        .map_err(|_| Uncompiled(pattern.to_owned()))
+        .map_err(|_| Uncompiled::Pattern(pattern.to_owned()))
 }
 
 mod asking;
+mod fields;
 mod reading;
 
 #[cfg(test)]

@@ -1,6 +1,7 @@
-# The playlist rewriter fuzzed on every change. A playlist is written by the media
-# server, and the door must answer it without a panic and within its bound, whatever it
-# holds.
+# The playlist rewriter and the search for a key kept out, fuzzed on every change. A
+# playlist is written by the media server and a request by anybody: the door must answer
+# the one without a panic and within its bound, and miss no key in the other, whatever
+# either holds.
 name: fuzz
 on: [pull_request]
 permissions:
@@ -30,3 +31,5 @@ jobs:
         run: cargo install cargo-fuzz --version =0.13.2 --locked
       - name: Fuzz the playlist rewriter
         run: cargo fuzz run playlist -- -max_total_time=120 -rss_limit_mb=4096
+      - name: Fuzz the search for a key kept out
+        run: cargo fuzz run kept -- -max_total_time=60 -rss_limit_mb=4096

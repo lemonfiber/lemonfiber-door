@@ -565,7 +565,7 @@ fn a_pattern_that_does_not_compile_leaves_the_envelope_uncompiled() {
         case(&mut declared, broken);
         assert_eq!(
             Rules::of(fixtures::guarded(declared)).map(|_| ()),
-            Err(Uncompiled(broken.to_owned())),
+            Err(Uncompiled::Pattern(broken.to_owned())),
             "case {at}"
         );
     }
@@ -587,13 +587,14 @@ fn the_rules_hold_the_envelope_they_were_compiled_from() {
 #[test]
 fn a_pattern_that_does_not_compile_is_named_in_the_refusal() {
     assert_eq!(
-        String::from(Uncompiled("(x".to_owned())),
+        String::from(Uncompiled::Pattern("(x".to_owned())),
         "the pattern (x does not compile"
     );
 }
 
 mod adapter;
 mod differing;
+mod fields;
 mod injecting;
 mod live;
 mod normalising;
