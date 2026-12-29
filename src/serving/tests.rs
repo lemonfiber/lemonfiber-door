@@ -164,6 +164,8 @@ async fn a_byte_path_is_asked_about_then_forwarded_as_it_arrived() {
             "Range: bytes=0-",
             "X-Forwarded-For: 6.6.6.6",
             "X-Forwarded-Host: evil",
+            "X-Real-IP: 6.6.6.6",
+            "Forwarded: for=6.6.6.6",
         ],
     )
     .await;
@@ -178,6 +180,9 @@ async fn a_byte_path_is_asked_about_then_forwarded_as_it_arrived() {
     assert_eq!(forwarded.target, target);
     assert_eq!(forwarded.header("range"), vec!["bytes=0-"]);
     assert_eq!(forwarded.header("x-forwarded-for"), vec!["127.0.0.1"]);
+    for sent in [question, forwarded] {
+        assert!(sent.header("x-real-ip").is_empty() && sent.header("forwarded").is_empty());
+    }
     assert_eq!(forwarded.header("x-forwarded-proto"), vec!["http"]);
     assert_eq!(
         forwarded.header("x-forwarded-host"),

@@ -55,6 +55,9 @@ const FORWARDED_FOR: &str = "x-forwarded-for";
 const FORWARDED_PROTO: &str = "x-forwarded-proto";
 const FORWARDED_HOST: &str = "x-forwarded-host";
 
+/// The other headers a client could name itself with, which go on from nobody.
+const NAMING_ITSELF: [&str; 2] = ["forwarded", "x-real-ip"];
+
 /// The coding that leaves a body as it is, the one a request on a pass accepts, so a
 /// playlist answered on it can be written into.
 const IDENTITY: &str = "identity";
@@ -552,14 +555,15 @@ fn carried(carrying: &Carrying, headers: &HeaderMap) -> Option<HeaderMap> {
 fn outgoing<B>(request: &Request<B>, presenting: &Presenting, client: IpAddr) -> Option<HeaderMap> {
     let mut headers = request.headers().clone();
     stripped(&mut headers);
-    for written in [
+    let written = [
         FORWARDED_FOR,
         FORWARDED_PROTO,
         FORWARDED_HOST,
         FORWARDED_URI,
         SESSION,
-    ] {
-        headers.remove(written);
+    ];
+    for name in written.into_iter().chain(NAMING_ITSELF) {
+        headers.remove(name);
     }
     match presenting {
         Presenting::Unchanged => {}
