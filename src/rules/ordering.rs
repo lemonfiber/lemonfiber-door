@@ -8,6 +8,9 @@ use super::{Bytes, Check, Decision, Going, Presenting, Rules, ITEM, REFUSED};
 /// The most segments a path that goes on unasked has.
 const SEGMENTS_MOST: usize = 64;
 
+/// The extensions of the files a web client is written in, which no item's bytes have.
+const WRITTEN_IN: [&str; 3] = ["css", "html", "js"];
+
 impl Rules {
     /// A request on `path`, which reads `decoded` decoded once, passed on as `target`
     /// `presenting` its session with nothing asked; refused where a declared path begins
@@ -31,13 +34,19 @@ impl Rules {
         }))
     }
 
-    /// Whether a declared path begins in `path` at a segment after its first, other than
-    /// as the name of a file, or `path` has more segments than are read.
+    /// Whether a declared path begins in `path` at a segment after its first, or `path`
+    /// has more segments than are read. A byte path is none where it is exempt or ends in
+    /// the name of a file that is no item, and a refused one where `path` ends in the name
+    /// of a file a web client is written in.
     fn further_on(&self, path: &str) -> bool {
         if path.matches('/').count() > SEGMENTS_MOST {
             return true;
         }
-        let names_a_file = path.rsplit('/').next().and_then(stem).is_some();
+        let written = path
+            .rsplit('/')
+            .next()
+            .and_then(file)
+            .is_some_and(|(_, extension)| WRITTEN_IN.contains(&extension));
         path.match_indices('/')
             .skip(1)
             .filter_map(|(at, _)| path.get(at..))
@@ -45,9 +54,11 @@ impl Rules {
                 let matching = |pattern: &Regex| pattern.is_match(rest);
                 self.live.iter().any(|live| matching(&live.pattern))
                     || self.bytes.iter().any(|bytes| {
-                        matching(&bytes.pattern) && !(names_a_file && bytes.ends_in_a_name(rest))
+                        matching(&bytes.pattern)
+                            && !bytes.exempt.iter().any(matching)
+                            && !bytes.ends_in_a_name(rest)
                     })
-                    || (!names_a_file && self.refused.iter().any(matching))
+                    || (!written && self.refused.iter().any(matching))
             })
     }
 }
@@ -60,22 +71,21 @@ impl Bytes {
             .captures(path)
             .and_then(|captured| captured.name(ITEM))
             .filter(|item| item.end() == path.len())
-            .and_then(|item| stem(item.as_str()))
-            .is_some_and(|name| !self.item.is_match(name))
+            .and_then(|item| file(item.as_str()))
+            .is_some_and(|(name, _)| !self.item.is_match(name))
     }
 }
 
-/// `segment` up to its first dot, where it is a file's name: letters, digits, `_` and `-`
-/// before a dot and after it.
-fn stem(segment: &str) -> Option<&str> {
+/// `segment` up to its first dot and past its last, where it is a file's name: letters,
+/// digits, `_` and `-` around every dot.
+fn file(segment: &str) -> Option<(&str, &str)> {
     let plain = |part: &str| {
         !part.is_empty()
             && part
                 .bytes()
                 .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
     };
-    segment
-        .split_once('.')
-        .filter(|(stem, rest)| plain(stem) && rest.split('.').all(plain))
-        .map(|(stem, _)| stem)
+    let (name, _) = segment.split_once('.')?;
+    let (_, extension) = segment.rsplit_once('.')?;
+    segment.split('.').all(plain).then_some((name, extension))
 }

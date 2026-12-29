@@ -20,9 +20,12 @@ fn paths_are_compared_after_they_are_put_in_order() {
         format!("/a/Videos/{ITEM}.mkv"),
         format!("/a/Videos/({ITEM}).mkv"),
         "/a/Videos/name.js/stream".to_owned(),
+        "/a/Videos/name.js/".to_owned(),
+        format!("/a/Videos/{ITEM}/stream%2Fa.js"),
         format!("/a/Items/{ITEM}/Images/Primary"),
         format!("/a/LiveTv/LiveStreamFiles/{STREAM}/stream.ts"),
         "/a/Artists/Name/Images/Primary".to_owned(),
+        "/a/Artists/Name/Images/Primary/0.jpg".to_owned(),
         "/a/Branding/Splashscreen".to_owned(),
     ] {
         for raw in [path.clone(), format!("{path}?api_key={TOKEN}")] {
@@ -38,13 +41,34 @@ fn a_path_no_declared_path_begins_in_goes_on_as_it_arrived() {
         "/web/index.html",
         "/web/videos/videos.js",
         "/web/assets/audio/silence.mp3",
-        "/web/artists/a/images/b.svg",
+        "/web/artists/a/images/b.min.js",
+        "/emby/Videos/ActiveEncodings",
+        "/mediabrowser/Videos/MergeVersions",
         "/web/modules/name.min.js",
         "/emby/Users/AuthenticateByName",
         "/Users/1/Items/2",
         "/Sessions/Playing/Progress",
     ] {
         assert_eq!(decided(path), forward(path, Check::Nothing), "{path}");
+    }
+}
+
+#[test]
+fn a_path_put_in_order_is_refused_for_every_method() {
+    let rules = Rules::of(fixtures::guarded(fixtures::declared())).unwrap_or_else(|why| {
+        unreachable!("the fixture compiles: {why:?}");
+    });
+    for method in ["GET", "HEAD", "POST", "DELETE", "OPTIONS"] {
+        assert_eq!(
+            rules.decide(method, &format!("/a/Videos/{ITEM}/stream"), &[], &[]),
+            Decision::Refuse(REFUSED),
+            "{method}"
+        );
+        assert_eq!(
+            rules.decide(method, "/emby/Videos/ActiveEncodings", &[], &[]),
+            forward("/emby/Videos/ActiveEncodings", Check::Nothing),
+            "{method}"
+        );
     }
 }
 
