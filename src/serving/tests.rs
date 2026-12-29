@@ -131,6 +131,24 @@ async fn a_refused_request_is_refused_without_anything_asked() {
 }
 
 #[tokio::test]
+async fn a_path_put_in_order_is_refused_without_anything_asked() {
+    let upstream = fake::media_server().await;
+    let door = running(
+        Some(envelope(&upstream, "http://127.0.0.1:1/pass", "10.80.96.3")),
+        Duration::from_secs(1),
+    )
+    .await;
+    for target in [
+        format!("/a/Videos/{ITEM}/stream"),
+        format!("/a/b/Items/{ITEM}/Download"),
+        format!("/a/Videos/{ITEM}/stream?api_key={TOKEN}"),
+    ] {
+        assert_eq!(get(door.at, &target, &[]).await.0, 403, "{target}");
+    }
+    assert!(upstream.sent().is_empty());
+}
+
+#[tokio::test]
 async fn a_byte_path_is_asked_about_then_forwarded_as_it_arrived() {
     let upstream = fake::media_server().await;
     let door = running(
