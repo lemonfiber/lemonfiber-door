@@ -42,6 +42,13 @@ const AUTHORIZATION: &str = "authorization";
 /// The status a request is refused with.
 pub(crate) const REFUSED: u16 = 403;
 
+/// The status a request is refused with where the media server does not say whether it may
+/// go on.
+pub(crate) const UNSAID: u16 = 503;
+
+/// The first status that says a server could not answer, rather than what it answers.
+const FAILING: u16 = 500;
+
 /// The status the adapter answers its question with where its upstream cannot be asked.
 const UNASKED: u16 = 502;
 
@@ -640,11 +647,12 @@ fn carried<'a>(pairs: &[Pair<'a>]) -> Option<&'a str> {
 
 /// What an answer to the question with `status`, carrying as `carrying` says, means:
 /// `Ok` where the member may have the item, and the status the request is refused with
-/// otherwise. The adapter's answer that its upstream could not be asked is a refusal,
-/// whatever class the declaration puts it in.
+/// otherwise: [`UNSAID`] where the media server could not answer, which the adapter's
+/// answer that its upstream could not be asked is whatever class the declaration puts it
+/// in.
 pub(crate) fn answered(answers: &Answers, carrying: &Carrying, status: u16) -> Result<(), u16> {
     if matches!(carrying, Carrying::Token(_)) && status == UNASKED {
-        return Err(REFUSED);
+        return Err(UNSAID);
     }
     let within = |classes: &[Statuses]| {
         classes
@@ -658,6 +666,8 @@ pub(crate) fn answered(answers: &Answers, carrying: &Carrying, status: u16) -> R
         || within(&answers.not_from_there)
     {
         Err(status)
+    } else if status >= FAILING {
+        Err(UNSAID)
     } else {
         Err(REFUSED)
     }

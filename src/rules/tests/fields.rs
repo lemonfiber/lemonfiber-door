@@ -62,7 +62,7 @@ fn goes(decision: &Decision) -> bool {
 
 #[test]
 fn a_declared_field_is_read_as_the_media_server_reads_it() {
-    let encoded: String = TOKEN.bytes().map(|byte| format!("%{byte:02x}")).collect();
+    let encoded = fixtures::encoded(TOKEN);
     for header in ["Authorization", "X-Emby-Authorization"] {
         for value in [
             format!(r#"MediaBrowser Token="{TOKEN}""#),

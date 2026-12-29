@@ -69,7 +69,7 @@ impl Reaching {
         let server = server(at);
         if self.lost().insert(server.clone()) {
             (self.say)(&format!(
-                "door: {server} is not reached, so what needs it is answered 502: {}",
+                "door: {server} is not reached, so what needs it is answered 502 or 503: {}",
                 why(error)
             ));
         }

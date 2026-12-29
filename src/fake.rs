@@ -240,25 +240,7 @@ async fn answered(
             playlist(&target, &sent)
         }
         Kind::MediaServer => {
-            let item = target
-                .strip_prefix("/Items/")
-                .or_else(|| {
-                    target.strip_prefix(&MAY.replace("{space}", "item").replace("{item}", ""))
-                })
-                .map(|rest| {
-                    rest.split(['?', '/', '&'])
-                        .next()
-                        .unwrap_or_default()
-                        .to_owned()
-                })
-                .or_else(|| {
-                    target
-                        .starts_with("/System/Endpoint")
-                        .then(|| "/System/Endpoint".to_owned())
-                });
-            let status = item
-                .and_then(|item| fake.statuses.lock().ok()?.get(&item).copied())
-                .unwrap_or(200);
+            let status = status_of(fake, &target);
             if status == SLOW {
                 tokio::time::sleep(Duration::from_secs(60)).await;
             }
@@ -280,6 +262,22 @@ async fn answered(
             answer
         }
     }
+}
+
+/// The status `fake` answers `target` with: the one set for the item or the path it asks
+/// about, or `200`.
+fn status_of(fake: &Fake, target: &str) -> u16 {
+    target
+        .strip_prefix("/Items/")
+        .or_else(|| target.strip_prefix(&MAY.replace("{space}", "item").replace("{item}", "")))
+        .map(|rest| rest.split(['?', '/', '&']).next().unwrap_or_default())
+        .or_else(|| {
+            target
+                .starts_with("/System/Endpoint")
+                .then_some("/System/Endpoint")
+        })
+        .and_then(|item| fake.statuses.lock().ok()?.get(item).copied())
+        .unwrap_or(200)
 }
 
 /// The pass service's answer to `sent`, as the module says.

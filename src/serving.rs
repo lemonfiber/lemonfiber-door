@@ -24,7 +24,9 @@ use crate::joining::{Joining, Unjoined};
 use crate::kept::Sought;
 use crate::playlist::{self, Origin};
 use crate::reaching::Reaching;
-use crate::rules::{self, Carrying, Check, Decision, Going, Joined, Presenting, Writing, REFUSED};
+use crate::rules::{
+    self, Carrying, Check, Decision, Going, Joined, Presenting, Writing, REFUSED, UNSAID,
+};
 use crate::tries;
 
 /// What the door answers with.
@@ -41,13 +43,6 @@ const UNGUARDED: u16 = 503;
 
 /// The status a request is answered with where the media server is not reached.
 const UNREACHED: u16 = 502;
-
-/// The status a request is answered with where the media server does not answer in time.
-const UNANSWERED: u16 = 504;
-
-/// The status a websocket is refused with where the media server does not say whether it
-/// accepts the token it carries.
-const UNSAID: u16 = 503;
 
 /// The one protocol a connection is upgraded to.
 const WEBSOCKET: &str = "websocket";
@@ -247,12 +242,12 @@ impl Door {
         for one in question.asked {
             let mut request = Request::new(Empty::new());
             *request.method_mut() = verb(question.method);
-            *request.uri_mut() = uri(question.to, one).ok_or(UNREACHED)?;
+            *request.uri_mut() = uri(question.to, one).ok_or(UNSAID)?;
             *request.headers_mut() = carried.clone();
             let answer = tokio::time::timeout(self.answering, self.asking.request(request))
                 .await
-                .map_err(|_| UNANSWERED)?;
-            let answer = self.reaching.heard(question.to, answer).ok_or(UNREACHED)?;
+                .map_err(|_| UNSAID)?;
+            let answer = self.reaching.heard(question.to, answer).ok_or(UNSAID)?;
             rules::answered(
                 question.answers,
                 question.carrying,

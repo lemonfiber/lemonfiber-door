@@ -1,17 +1,13 @@
 use lemonfiber_ports::digest::sha256;
 
 use super::{Kept, Sought, KEYS_MOST, MOST, STRETCHES};
-use crate::fixtures::{KEY, OTHER, TOKEN};
+use crate::fixtures::{encoded, KEY, OTHER, TOKEN};
 
 const HEX: &str = "^[0-9a-f]{32}$";
 
 fn keeping(keys: &[&str]) -> Kept {
     let keys: Vec<String> = keys.iter().map(|key| sha256(key)).collect();
     Kept::of(&keys, HEX)
-}
-
-fn encoded(text: &str) -> String {
-    text.bytes().map(|byte| format!("%{byte:02X}")).collect()
 }
 
 #[test]

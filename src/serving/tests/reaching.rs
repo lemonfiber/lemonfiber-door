@@ -66,7 +66,7 @@ async fn a_media_server_lost_and_back_is_said_once_each() {
         "{line}"
     );
     assert!(
-        line.split_once("answered 502: ")
+        line.split_once("answered 502 or 503: ")
             .is_some_and(|(_, why)| !why.is_empty()),
         "it says why: {line}"
     );
@@ -92,7 +92,7 @@ async fn a_server_lost_is_named_without_the_request_that_met_it() {
     let bearer = format!("Authorization: Bearer {TOKEN}");
 
     let target = format!("/Videos/{ITEM}/stream");
-    assert_eq!(get(door.at, &target, &[&bearer]).await.0, 502);
+    assert_eq!(get(door.at, &target, &[&bearer]).await.0, 503);
 
     let lines = said.lines();
     let [line] = lines.as_slice() else {

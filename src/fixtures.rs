@@ -1,6 +1,8 @@
 //! Envelopes the tests apply: one shaped as Jellyfin's filler declares its bytes, and
 //! the same with the token presented another way.
 
+use std::fmt::Write as _;
+
 use lemonfiber_ports::http::Method;
 use lemonfiber_ports::service::{
     Addressee, Answers, BytePath, Declared, Guarded, Held, LivePath, Locations, Naming, Ports,
@@ -177,6 +179,14 @@ pub(crate) fn minted() -> String {
     let mut bytes = [0_u8; 16];
     let _ = ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut bytes);
     format!("{:032x}", u128::from_le_bytes(bytes))
+}
+
+/// `text` with every byte percent-encoded.
+pub(crate) fn encoded(text: &str) -> String {
+    text.bytes().fold(String::new(), |mut encoded, byte| {
+        let _ = write!(encoded, "%{byte:02X}");
+        encoded
+    })
 }
 
 /// A directory of its own for one test, removed after it.

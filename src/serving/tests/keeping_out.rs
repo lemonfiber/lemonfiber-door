@@ -7,7 +7,7 @@ use lemonfiber_ports::service::{Guarded, Guarding as _};
 use tokio::net::TcpListener;
 
 use super::{fake, get, sent, Door, Fake};
-use crate::fixtures::{self, Scratch, ITEM, KEY, OTHER, TOKEN};
+use crate::fixtures::{self, encoded, Scratch, ITEM, KEY, OTHER, TOKEN};
 use crate::holding::Holding;
 use crate::kept::MOST;
 use crate::listening;
@@ -45,10 +45,6 @@ async fn keeping_out(upstream: &Fake) -> (SocketAddr, Arc<Holding>, Scratch) {
         Box::pin(std::future::pending()),
     ));
     (at, holding, scratch)
-}
-
-fn encoded(text: &str) -> String {
-    text.bytes().map(|byte| format!("%{byte:02X}")).collect()
 }
 
 #[tokio::test]

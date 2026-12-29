@@ -199,7 +199,7 @@ async fn every_item_a_request_names_is_asked_about() {
 }
 
 #[tokio::test]
-async fn a_declared_refusal_keeps_its_status_and_an_unclassed_answer_is_refused() {
+async fn a_declared_refusal_keeps_its_status_and_any_other_answer_is_a_refusal_too() {
     let upstream = fake::media_server().await;
     let door = running(
         Some(envelope(&upstream, "http://127.0.0.1:1/pass", "10.80.96.3")),
@@ -207,7 +207,15 @@ async fn a_declared_refusal_keeps_its_status_and_an_unclassed_answer_is_refused(
     )
     .await;
     let target = format!("/Videos/{ITEM}/stream");
-    for (answer, expected) in [(404, 404), (401, 401), (403, 403), (500, 403), (302, 403)] {
+    for (answer, expected) in [
+        (404, 404),
+        (401, 401),
+        (403, 403),
+        (302, 403),
+        (500, 503),
+        (502, 503),
+        (503, 503),
+    ] {
         upstream.answer(ITEM, answer);
         assert_eq!(get(door.at, &target, &[]).await.0, expected, "{answer}");
     }
@@ -218,14 +226,14 @@ async fn a_declared_refusal_keeps_its_status_and_an_unclassed_answer_is_refused(
 }
 
 #[tokio::test]
-async fn a_media_server_not_reached_is_502_and_one_answering_late_is_504() {
+async fn a_question_not_answered_is_503_and_a_media_server_not_reached_otherwise_502() {
     let upstream = fake::media_server().await;
     let mut guarded = envelope(&upstream, "http://127.0.0.1:1/pass", "10.80.96.3");
     guarded.upstream = format!("http://{}", fake::nobody().await);
     let door = running(Some(guarded), Duration::from_secs(1)).await;
     assert_eq!(
         get(door.at, &format!("/Videos/{ITEM}/stream"), &[]).await.0,
-        502
+        503
     );
     assert_eq!(get(door.at, "/web/index.html", &[]).await.0, 502);
     upstream.answer(ITEM, fake::SLOW);
@@ -233,7 +241,7 @@ async fn a_media_server_not_reached_is_502_and_one_answering_late_is_504() {
     let door = running(Some(guarded), Duration::from_millis(200)).await;
     assert_eq!(
         get(door.at, &format!("/Videos/{ITEM}/stream"), &[]).await.0,
-        504
+        503
     );
 }
 
@@ -488,7 +496,7 @@ async fn an_address_the_rules_cannot_build_is_answered_unreached() {
     assert_eq!(get(door.at, "/web", &[]).await.0, 502);
     assert_eq!(
         get(door.at, &format!("/Videos/{ITEM}/stream"), &[]).await.0,
-        502
+        503
     );
 }
 
@@ -687,7 +695,7 @@ async fn an_adapter_that_could_not_ask_or_finds_no_session_refuses_the_request()
     .await;
     let bearer = format!("Authorization: Bearer {TOKEN}");
     let target = format!("/Videos/{ITEM}/stream");
-    for (answer, refused) in [(502, 403), (401, 401), (404, 404)] {
+    for (answer, refused) in [(502, 503), (401, 401), (404, 404)] {
         adapter.answer(ITEM, answer);
         assert_eq!(
             get(door.at, &target, &[bearer.as_str()]).await.0,
