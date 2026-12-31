@@ -108,3 +108,15 @@ jobs:
         env:
           RUSTUP_TOOLCHAIN: ${{ steps.promised.outputs.version }}
         run: cargo check --locked
+
+  no-address-in-the-log:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build
+        run: docker build -t door:check .
+      - name: No address somebody asks for stands in what the door writes
+        run: bash tests/no-address-in-the-log.sh door:check
