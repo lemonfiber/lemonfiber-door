@@ -8,10 +8,12 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
 use async_trait::async_trait;
-use lemonfiber_ports::service::{Failure, Guarded, Guarding, Presented};
+use lemonfiber_ports::service::{Failure, Guarded, Guarding, Presented, Tried};
 
+use crate::keeping;
 use crate::rules::Rules;
 use crate::tls::Certificates;
+use crate::tries::{self, Tries};
 
 /// The file the envelope is kept in.
 pub(crate) const ENVELOPE: &str = "guard.json";
@@ -19,15 +21,14 @@ pub(crate) const ENVELOPE: &str = "guard.json";
 /// The name the door gives itself in a failure.
 const SERVICE: &str = "door";
 
-/// Who may read what it keeps: its own user alone.
-const OWNER_ONLY: u32 = 0o600;
-
-/// The envelope the door enforces, and the certificate it presents.
+/// The envelope the door enforces, the certificate it presents, and who tried a key it
+/// keeps out.
 pub(crate) struct Holding {
     state: PathBuf,
     rules: RwLock<Option<Arc<Rules>>>,
     writing: tokio::sync::Mutex<()>,
     certificates: Arc<Certificates>,
+    tries: Arc<Tries>,
 }
 
 impl Holding {
@@ -43,6 +44,7 @@ impl Holding {
             rules: RwLock::new(rules),
             writing: tokio::sync::Mutex::new(()),
             certificates,
+            tries: Arc::new(Tries::in_directory(state)),
         }
     }
 
@@ -54,6 +56,7 @@ impl Holding {
             rules: RwLock::new(Some(Arc::new(rules))),
             writing: tokio::sync::Mutex::new(()),
             certificates: Arc::new(Certificates::in_directory(state)),
+            tries: Arc::new(Tries::in_directory(state)),
         }
     }
 
@@ -62,31 +65,19 @@ impl Holding {
         self.rules.read().ok().and_then(|held| held.clone())
     }
 
+    /// Who tried a key it keeps out.
+    pub(crate) const fn tries(&self) -> &Arc<Tries> {
+        &self.tries
+    }
+
     /// Write `guarded` to the envelope's file, whole, from a copy made afresh.
-    async fn written(&self, guarded: Guarded) -> Result<(), Failure> {
-        let record = self.state.join(ENVELOPE);
-        let writing = self.state.join(format!("{ENVELOPE}.writing"));
-        let done = tokio::task::spawn_blocking(move || {
-            use std::io::Write as _;
-            use std::os::unix::fs::OpenOptionsExt as _;
-            match std::fs::remove_file(&writing) {
-                Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
-                _ => {}
-            }
-            let mut out = std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .mode(OWNER_ONLY)
-                .open(&writing)?;
-            serde_json::to_writer(&mut out, &guarded)?;
-            out.flush()?;
-            out.sync_all()?;
-            std::fs::rename(&writing, &record)
-        })
-        .await;
-        done.ok()
-            .and_then(Result::ok)
-            .ok_or_else(|| refused(&format!("{ENVELOPE} could not be written")))
+    async fn written(&self, guarded: &Guarded) -> Result<(), Failure> {
+        let written = serde_json::to_vec(guarded).unwrap_or_default();
+        if keeping::kept(&self.state, ENVELOPE, written).await {
+            Ok(())
+        } else {
+            Err(refused(&format!("{ENVELOPE} could not be written")))
+        }
     }
 }
 
@@ -95,7 +86,7 @@ impl Guarding for Holding {
     async fn guard(&self, guarded: &Guarded) -> Result<(), Failure> {
         let rules = compiled(guarded.clone()).map_err(|why| refused(&why))?;
         let _writing = self.writing.lock().await;
-        self.written(guarded.clone()).await?;
+        self.written(guarded).await?;
         let mut held = self
             .rules
             .write()
@@ -113,6 +104,10 @@ impl Guarding for Holding {
             .fingerprint()
             .map(|fingerprint| Presented { fingerprint })
             .ok_or_else(|| refused("it holds no certificate to present"))
+    }
+
+    async fn tried(&self) -> Result<Vec<Tried>, Failure> {
+        Ok(self.tries.tried(tries::now()))
     }
 }
 

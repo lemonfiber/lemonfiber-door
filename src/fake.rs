@@ -2,7 +2,8 @@
 //! of its own, recording every request it is sent.
 //!
 //! The media server answers a question, `/Items/<id>`, with the status the test set for
-//! that item, 200 where it set none, or after a minute where it set [`SLOW`]; `/socket`
+//! that item, 200 where it set none, or after a minute where it set [`SLOW`], and
+//! `/System/Endpoint` in the same way under that path; `/socket`
 //! with an upgrade that echoes what it is sent; a path ending in `.m3u8` with a playlist;
 //! and anything else with `200`, a body naming the target it was sent, and a session
 //! header the household must never see. The pass service answers `204` where the request
@@ -239,20 +240,7 @@ async fn answered(
             playlist(&target, &sent)
         }
         Kind::MediaServer => {
-            let item = target
-                .strip_prefix("/Items/")
-                .or_else(|| {
-                    target.strip_prefix(&MAY.replace("{space}", "item").replace("{item}", ""))
-                })
-                .map(|rest| {
-                    rest.split(['?', '/', '&'])
-                        .next()
-                        .unwrap_or_default()
-                        .to_owned()
-                });
-            let status = item
-                .and_then(|item| fake.statuses.lock().ok()?.get(&item).copied())
-                .unwrap_or(200);
+            let status = status_of(fake, &target);
             if status == SLOW {
                 tokio::time::sleep(Duration::from_secs(60)).await;
             }
@@ -274,6 +262,22 @@ async fn answered(
             answer
         }
     }
+}
+
+/// The status `fake` answers `target` with: the one set for the item or the path it asks
+/// about, or `200`.
+fn status_of(fake: &Fake, target: &str) -> u16 {
+    target
+        .strip_prefix("/Items/")
+        .or_else(|| target.strip_prefix(&MAY.replace("{space}", "item").replace("{item}", "")))
+        .map(|rest| rest.split(['?', '/', '&']).next().unwrap_or_default())
+        .or_else(|| {
+            target
+                .starts_with("/System/Endpoint")
+                .then_some("/System/Endpoint")
+        })
+        .and_then(|item| fake.statuses.lock().ok()?.get(item).copied())
+        .unwrap_or(200)
 }
 
 /// The pass service's answer to `sent`, as the module says.

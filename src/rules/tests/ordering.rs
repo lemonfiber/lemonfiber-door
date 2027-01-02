@@ -12,6 +12,7 @@ fn paths_are_compared_after_they_are_put_in_order() {
         format!("/a/a/Videos/{ITEM}/stream"),
         format!("/a/emby/Videos/{ITEM}/stream"),
         format!("/emby/emby/Videos/{ITEM}/stream"),
+        format!("/emby/Videos/ActiveEncodings/Videos/{ITEM}/stream"),
         format!("/emby/mediabrowser/Audio/{ITEM}/universal"),
         format!("/web/Videos/{ITEM}/stream"),
         format!("/a%2FVideos%2F{ITEM}%2Fstream"),

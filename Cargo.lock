@@ -757,8 +757,8 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
 name = "lemonfiber-adapter-kit"
-version = "0.17.0"
-source = "git+https://github.com/lemonfiber/lemonfiber?rev=9de49da3b6378475a2147bb388577b6370d8ad95#9de49da3b6378475a2147bb388577b6370d8ad95"
+version = "0.19.2"
+source = "git+https://github.com/lemonfiber/lemonfiber?rev=4507185182da91a791d5934fd683a6120cad8cbf#4507185182da91a791d5934fd683a6120cad8cbf"
 dependencies = [
  "async-trait",
  "axum",
@@ -780,8 +780,8 @@ dependencies = [
 
 [[package]]
 name = "lemonfiber-contract"
-version = "0.17.0"
-source = "git+https://github.com/lemonfiber/lemonfiber?rev=9de49da3b6378475a2147bb388577b6370d8ad95#9de49da3b6378475a2147bb388577b6370d8ad95"
+version = "0.19.2"
+source = "git+https://github.com/lemonfiber/lemonfiber?rev=4507185182da91a791d5934fd683a6120cad8cbf#4507185182da91a791d5934fd683a6120cad8cbf"
 dependencies = [
  "async-trait",
  "lemonfiber-ports",
@@ -807,17 +807,19 @@ dependencies = [
  "lemonfiber-sidecar",
  "rcgen",
  "regex",
+ "regex-syntax",
  "ring",
  "rustls",
  "serde_json",
+ "subtle",
  "tokio",
  "tokio-rustls",
 ]
 
 [[package]]
 name = "lemonfiber-error"
-version = "0.17.0"
-source = "git+https://github.com/lemonfiber/lemonfiber?rev=9de49da3b6378475a2147bb388577b6370d8ad95#9de49da3b6378475a2147bb388577b6370d8ad95"
+version = "0.19.2"
+source = "git+https://github.com/lemonfiber/lemonfiber?rev=4507185182da91a791d5934fd683a6120cad8cbf#4507185182da91a791d5934fd683a6120cad8cbf"
 dependencies = [
  "schemars",
  "serde",
@@ -825,8 +827,8 @@ dependencies = [
 
 [[package]]
 name = "lemonfiber-manifest"
-version = "0.17.0"
-source = "git+https://github.com/lemonfiber/lemonfiber?rev=9de49da3b6378475a2147bb388577b6370d8ad95#9de49da3b6378475a2147bb388577b6370d8ad95"
+version = "0.19.2"
+source = "git+https://github.com/lemonfiber/lemonfiber?rev=4507185182da91a791d5934fd683a6120cad8cbf#4507185182da91a791d5934fd683a6120cad8cbf"
 dependencies = [
  "schemars",
  "serde",
@@ -837,29 +839,42 @@ dependencies = [
 
 [[package]]
 name = "lemonfiber-pinned"
-version = "0.17.0"
-source = "git+https://github.com/lemonfiber/lemonfiber?rev=9de49da3b6378475a2147bb388577b6370d8ad95#9de49da3b6378475a2147bb388577b6370d8ad95"
+version = "0.19.2"
+source = "git+https://github.com/lemonfiber/lemonfiber?rev=4507185182da91a791d5934fd683a6120cad8cbf#4507185182da91a791d5934fd683a6120cad8cbf"
 dependencies = [
- "futures-util",
  "reqwest",
  "ring",
  "rustls",
 ]
 
 [[package]]
+name = "lemonfiber-platform"
+version = "0.19.2"
+source = "git+https://github.com/lemonfiber/lemonfiber?rev=4507185182da91a791d5934fd683a6120cad8cbf#4507185182da91a791d5934fd683a6120cad8cbf"
+dependencies = [
+ "libc",
+ "rustix",
+ "winapi-util",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "lemonfiber-ports"
-version = "0.17.0"
-source = "git+https://github.com/lemonfiber/lemonfiber?rev=9de49da3b6378475a2147bb388577b6370d8ad95#9de49da3b6378475a2147bb388577b6370d8ad95"
+version = "0.19.2"
+source = "git+https://github.com/lemonfiber/lemonfiber?rev=4507185182da91a791d5934fd683a6120cad8cbf#4507185182da91a791d5934fd683a6120cad8cbf"
 dependencies = [
  "async-trait",
  "base64",
  "lemonfiber-error",
  "lemonfiber-manifest",
+ "lemonfiber-platform",
  "regex",
  "regex-syntax",
  "ring",
  "schemars",
  "serde",
+ "serde_json",
+ "subtle",
  "thiserror",
  "tokio",
  "url",
@@ -867,8 +882,8 @@ dependencies = [
 
 [[package]]
 name = "lemonfiber-random"
-version = "0.17.0"
-source = "git+https://github.com/lemonfiber/lemonfiber?rev=9de49da3b6378475a2147bb388577b6370d8ad95#9de49da3b6378475a2147bb388577b6370d8ad95"
+version = "0.19.2"
+source = "git+https://github.com/lemonfiber/lemonfiber?rev=4507185182da91a791d5934fd683a6120cad8cbf#4507185182da91a791d5934fd683a6120cad8cbf"
 dependencies = [
  "getrandom 0.4.3",
  "lemonfiber-ports",
@@ -876,13 +891,14 @@ dependencies = [
 
 [[package]]
 name = "lemonfiber-sidecar"
-version = "0.17.0"
-source = "git+https://github.com/lemonfiber/lemonfiber?rev=9de49da3b6378475a2147bb388577b6370d8ad95#9de49da3b6378475a2147bb388577b6370d8ad95"
+version = "0.19.2"
+source = "git+https://github.com/lemonfiber/lemonfiber?rev=4507185182da91a791d5934fd683a6120cad8cbf#4507185182da91a791d5934fd683a6120cad8cbf"
 dependencies = [
  "base64",
  "ring",
  "serde",
  "serde_json",
+ "subtle",
 ]
 
 [[package]]
@@ -1252,7 +1268,6 @@ checksum = "4f50569e424c72a5b49c9f321ca3ecde65f8eb362d4e4c97d651575eb6bec11f"
 dependencies = [
  "aws-lc-rs",
  "once_cell",
- "ring",
  "rustls-pki-types",
  "rustls-webpki",
  "subtle",

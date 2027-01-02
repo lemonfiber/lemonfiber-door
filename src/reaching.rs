@@ -69,7 +69,7 @@ impl Reaching {
         let server = server(at);
         if self.lost().insert(server.clone()) {
             (self.say)(&format!(
-                "door: {server} is not reached, so what needs it is answered 502: {}",
+                "door: {server} is not reached, so what needs it is answered 502 or 503: {}",
                 why(error)
             ));
         }
@@ -102,6 +102,6 @@ fn why(error: &Error) -> String {
 
 /// Say `line` where the engine keeps what a container says.
 #[expect(clippy::print_stderr)]
-fn printed(line: &str) {
+pub(crate) fn printed(line: &str) {
     eprintln!("{line}");
 }

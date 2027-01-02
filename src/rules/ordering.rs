@@ -8,7 +8,7 @@ use super::{Bytes, Check, Decision, Going, Presenting, Rules, ITEM, REFUSED};
 /// The most segments a path that goes on unasked has.
 const SEGMENTS_MOST: usize = 64;
 
-/// The extensions of the files a web client is written in, which no item's bytes have.
+/// The extensions of the files a web client is written in.
 const WRITTEN_IN: [&str; 3] = ["css", "html", "js"];
 
 impl Rules {

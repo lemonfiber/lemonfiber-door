@@ -22,6 +22,31 @@ into its configuration directory, read-only to it, and speaks `stream.guard@1` t
 lemonfiber on 8081. The envelope lemonfiber applies is kept in `/state`, the one
 directory it writes.
 
+## What the door refuses
+
+**A websocket for somebody who is not signed in.** Websockets are opened for a signed-in
+member alone. An app that sends no token when it opens one shows what changed when it asks
+again; signing in, browsing and playing do not use it. The door's log counts each
+websocket it refuses, without a token or an address:
+
+```text
+door: websockets refused since it started: 3 with no token the media server accepts, 0 because the media server did not say whether it does
+```
+
+**What it does not hide.** A media server answers a signed-in member by its own rules,
+which can include who else is signed in and on which device. The door does not change
+those answers.
+
+**One of lemonfiber's own keys.** The door refuses a request that carries a key lemonfiber
+made at the media server for a service of its own, and `lemonfiber doctor` names who tried.
+Two uses are not seen: one from inside the stack's networks or on this machine, which does
+not pass the door, and, on a media server whose tokens have no one length, such as Plex, a
+key with another letter, digit, `.`, `_` or `-` written against it. The second is reasoned
+from the declared shape and not measured on Plex.
+
+**A very long request.** One whose address and headers are beyond 64 KiB together, or that
+holds more than 2,048 stretches that could be a key, is answered `431`.
+
 ## Checks
 
 ```sh

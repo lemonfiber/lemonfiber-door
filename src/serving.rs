@@ -20,9 +20,14 @@ use lemonfiber_sidecar::pass::{FORWARDED as FORWARDED_URI, SESSION};
 
 use crate::client;
 use crate::holding::Holding;
+use crate::joining::{Joining, Unjoined};
+use crate::kept::Sought;
 use crate::playlist::{self, Origin};
 use crate::reaching::Reaching;
-use crate::rules::{self, Carrying, Check, Decision, Going, Presenting, Writing, REFUSED};
+use crate::rules::{
+    self, Carrying, Check, Decision, Going, Joined, Presenting, Writing, REFUSED, UNSAID,
+};
+use crate::tries;
 
 /// What the door answers with.
 pub(crate) type Body = BoxBody<Bytes, hyper::Error>;
@@ -39,13 +44,19 @@ const UNGUARDED: u16 = 503;
 /// The status a request is answered with where the media server is not reached.
 const UNREACHED: u16 = 502;
 
-/// The status a request is answered with where the media server does not answer in time.
-const UNANSWERED: u16 = 504;
+/// The one protocol a connection is upgraded to.
+const WEBSOCKET: &str = "websocket";
+
+/// The status a request longer than the door searches is answered with.
+const TOO_LONG: u16 = 431;
 
 /// The headers that name who and what the request came through, which the door writes.
 const FORWARDED_FOR: &str = "x-forwarded-for";
 const FORWARDED_PROTO: &str = "x-forwarded-proto";
 const FORWARDED_HOST: &str = "x-forwarded-host";
+
+/// The other headers a client could name itself with, which go on from nobody.
+const NAMING_ITSELF: [&str; 2] = ["forwarded", "x-real-ip"];
 
 /// The coding that leaves a body as it is, the one a request on a pass accepts, so a
 /// playlist answered on it can be written into.
@@ -89,6 +100,7 @@ pub(crate) struct Door {
     forwarding: Client<HttpConnector, Incoming>,
     answering: Duration,
     reaching: Reaching,
+    joining: Joining,
 }
 
 /// Where a request arrived, and from whom.
@@ -119,6 +131,7 @@ impl Door {
             forwarding: built.build(connector),
             answering,
             reaching: Reaching::default(),
+            joining: Joining::default(),
         }
     }
 
@@ -135,6 +148,21 @@ impl Door {
             .uri()
             .path_and_query()
             .map_or_else(String::new, |target| target.as_str().to_owned());
+        let forwarded: Vec<&[u8]> = request
+            .headers()
+            .get_all(FORWARDED_FOR)
+            .iter()
+            .map(HeaderValue::as_bytes)
+            .collect();
+        let client = client::client(arrival.peer.ip(), &forwarded, &rules.guarded().proxy);
+        match rules.kept().sought(&searched(&request)) {
+            Sought::Clear => {}
+            Sought::Found(key) => {
+                self.holding.tries().noted(key, client, tries::now());
+                return status(REFUSED);
+            }
+            Sought::Beyond => return status(TOO_LONG),
+        }
         let mut passing = request.headers().clone();
         stripped(&mut passing);
         let authorization: Vec<&[u8]> = passing
@@ -153,6 +181,11 @@ impl Door {
             .map(|(name, value)| (name.as_str(), value.as_bytes()))
             .collect();
         let method = request.method().as_str();
+        let joined = if websocket(request.headers()) {
+            rules.joined(&raw, &authorization, &headers)
+        } else {
+            Joined::Unasked
+        };
         let going = match rules.decide(method, &raw, &authorization, &headers) {
             Decision::Refuse(refused) => return status(refused),
             Decision::Forward(going) => going,
@@ -164,16 +197,15 @@ impl Door {
                 Err(refused) => return status(refused),
             },
         };
-        let forwarded: Vec<&[u8]> = request
-            .headers()
-            .get_all(FORWARDED_FOR)
-            .iter()
-            .map(HeaderValue::as_bytes)
-            .collect();
-        let client = client::client(arrival.peer.ip(), &forwarded, &rules.guarded().proxy);
         let Some(headers) = outgoing(&request, &going.presenting, client) else {
             return status(REFUSED);
         };
+        if let Err(refused) = self
+            .joined(&rules.guarded().upstream, joined, &headers)
+            .await
+        {
+            return status(refused);
+        }
         if let Some(at) = &going.pass_service {
             if let Err(refused) = self.passed(at, &raw).await {
                 return status(refused);
@@ -215,12 +247,12 @@ impl Door {
         for one in question.asked {
             let mut request = Request::new(Empty::new());
             *request.method_mut() = verb(question.method);
-            *request.uri_mut() = uri(question.to, one).ok_or(UNREACHED)?;
+            *request.uri_mut() = uri(question.to, one).ok_or(UNSAID)?;
             *request.headers_mut() = carried.clone();
             let answer = tokio::time::timeout(self.answering, self.asking.request(request))
                 .await
-                .map_err(|_| UNANSWERED)?;
-            let answer = self.reaching.heard(question.to, answer).ok_or(UNREACHED)?;
+                .map_err(|_| UNSAID)?;
+            let answer = self.reaching.heard(question.to, answer).ok_or(UNSAID)?;
             rules::answered(
                 question.answers,
                 question.carrying,
@@ -228,6 +260,39 @@ impl Door {
             )?;
         }
         Ok(())
+    }
+
+    /// Whether the media server at `upstream` accepts the token a request to open a
+    /// websocket carries in `headers`, asked as `joined` says; the status it is refused
+    /// with where not, each refusal counted.
+    async fn joined(&self, upstream: &str, joined: Joined, headers: &HeaderMap) -> Result<(), u16> {
+        let asked = match joined {
+            Joined::Unasked => return Ok(()),
+            Joined::Nobody => {
+                self.joining.refused(Unjoined::Nobody);
+                return Err(REFUSED);
+            }
+            Joined::Asked(asked) => asked,
+        };
+        let mut request = Request::new(Empty::new());
+        *request.uri_mut() = uri(upstream, &asked).ok_or(UNSAID)?;
+        *request.headers_mut() = carried(&Carrying::Request, headers).unwrap_or_default();
+        let answer = tokio::time::timeout(self.answering, self.asking.request(request)).await;
+        let said = answer
+            .ok()
+            .and_then(|answer| self.reaching.heard(upstream, answer))
+            .map(|answer| answer.status());
+        match said {
+            Some(StatusCode::OK) => Ok(()),
+            Some(StatusCode::UNAUTHORIZED) => {
+                self.joining.refused(Unjoined::Nobody);
+                Err(REFUSED)
+            }
+            _ => {
+                self.joining.refused(Unjoined::Unknown);
+                Err(UNSAID)
+            }
+        }
     }
 
     /// Whether the pass service at `at` says the pass the request `raw` names is good;
@@ -273,13 +338,11 @@ impl Door {
         mut headers: HeaderMap,
         arrival: Arrival,
     ) -> Response<Body> {
-        let upgrading = upgrade(request.headers()) && going.writing.is_none();
+        let upgrading = websocket(request.headers()) && going.writing.is_none();
         let downstream = upgrading.then(|| hyper::upgrade::on(&mut request));
         if upgrading {
             headers.insert(header::CONNECTION, HeaderValue::from_static("upgrade"));
-            if let Some(protocol) = request.headers().get(header::UPGRADE) {
-                headers.insert(header::UPGRADE, protocol.clone());
-            }
+            headers.insert(header::UPGRADE, HeaderValue::from_static(WEBSOCKET));
         }
         let scheme = if arrival.encrypted { "https" } else { "http" };
         headers.insert(FORWARDED_PROTO, HeaderValue::from_static(scheme));
@@ -434,6 +497,28 @@ struct Question<'a> {
     carrying: &'a Carrying,
 }
 
+/// Everything of `request` a key could stand in: its target, the host it was sent to, and
+/// every header's name and value.
+fn searched<B>(request: &Request<B>) -> Vec<&[u8]> {
+    let target = request.uri();
+    target
+        .authority()
+        .map(|authority| authority.as_str().as_bytes())
+        .into_iter()
+        .chain(
+            target
+                .path_and_query()
+                .map(|target| target.as_str().as_bytes()),
+        )
+        .chain(
+            request
+                .headers()
+                .iter()
+                .flat_map(|(name, value)| [name.as_str().as_bytes(), value.as_bytes()]),
+        )
+        .collect()
+}
+
 /// The headers a question carries, as `carrying` says: `headers`, the request's as the
 /// media server is sent them, but those that make an answer anything but a yes or a no;
 /// or the member's token alone. Either asks for JSON. Nothing where the token cannot be
@@ -470,14 +555,15 @@ fn carried(carrying: &Carrying, headers: &HeaderMap) -> Option<HeaderMap> {
 fn outgoing<B>(request: &Request<B>, presenting: &Presenting, client: IpAddr) -> Option<HeaderMap> {
     let mut headers = request.headers().clone();
     stripped(&mut headers);
-    for written in [
+    let written = [
         FORWARDED_FOR,
         FORWARDED_PROTO,
         FORWARDED_HOST,
         FORWARDED_URI,
         SESSION,
-    ] {
-        headers.remove(written);
+    ];
+    for name in written.into_iter().chain(NAMING_ITSELF) {
+        headers.remove(name);
     }
     match presenting {
         Presenting::Unchanged => {}
@@ -513,15 +599,20 @@ fn stripped(headers: &mut HeaderMap) {
     }
 }
 
-/// Whether `headers` ask to upgrade the connection.
-fn upgrade(headers: &HeaderMap) -> bool {
-    headers.contains_key(header::UPGRADE)
-        && headers
-            .get_all(header::CONNECTION)
-            .iter()
-            .filter_map(|value| value.to_str().ok())
-            .flat_map(|value| value.split(','))
-            .any(|token| token.trim().eq_ignore_ascii_case("upgrade"))
+/// Whether `headers` ask to upgrade the connection to a websocket, the one upgrade the
+/// door passes on.
+fn websocket(headers: &HeaderMap) -> bool {
+    names(headers, &header::UPGRADE, WEBSOCKET) && names(headers, &header::CONNECTION, "upgrade")
+}
+
+/// Whether a list `headers` hold under `header` names `one`, in any case.
+fn names(headers: &HeaderMap, header: &HeaderName, one: &str) -> bool {
+    headers
+        .get_all(header)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(','))
+        .any(|named| named.trim().eq_ignore_ascii_case(one))
 }
 
 /// The host `request` was sent to: its `Host` header, or the authority HTTP/2 carries.

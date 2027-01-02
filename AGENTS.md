@@ -11,7 +11,7 @@
 
 The guarded door: `ghcr.io/lemonfiber/door`, which `lemonfiber-plugins/door` runs (`OPS-R93`). One
 Rust crate that serves the household's ports, 8096 plain and 8920 encrypted, and
-speaks `stream.guard@1` to the core on 8081, as its own upstream
+speaks `stream.guard@1.1` to the core on 8081, as its own upstream
 ([ADR-0056](https://github.com/lemonfiber/spec/blob/main/00-overview/decisions/0056-the-guarded-door-is-a-rust-service-that-checks-the-request-it-forwards.md)).
 See the spec:
 [`30-repos/lemonfiber-door.md`](https://github.com/lemonfiber/spec/blob/main/30-repos/lemonfiber-door.md).
@@ -22,11 +22,16 @@ See the spec:
 | `rules` | The envelope compiled, what it decides about one request, the token it reads, and the question it asks |
 | `client` | Which client a request came from |
 | `holding` | The envelope the core applies, kept owner-only under `/state`, and the certificate's digest |
+| `kept` | The keys kept out, each as its SHA-256, and the search of a request for one |
+| `tries` | Who tried a key kept out, kept under `/state` |
+| `joining` | How many websockets were refused for want of a member |
+| `keeping` | A file of `/state` written whole and owner-only |
 | `serving` | Asking the question or the pass service, and forwarding the target checked |
 | `playlist` | A playlist served on a pass, the pass written into every address it holds |
 | `listening` | The plain and encrypted ports, HTTP/1.1 with upgrades and HTTP/2 |
 | `tls` | The certificate the core writes, read again when it changes |
-| `speaking` | `stream.guard@1` on the contract port |
+| `speaking` | `stream.guard@1.1` on the contract port |
+| `stopping` | The signals that stop it |
 
 ## The rules you cannot break
 
@@ -34,6 +39,18 @@ See the spec:
   certificate, is read-only to it; the envelope it is applied is kept in `/state`.
 - **It fails closed.** Until the core applies an envelope it answers `503` to every
   household request, and an envelope it cannot compile is refused and never held.
+- **A key lemonfiber made at the media server opens nothing here.** The door holds each as
+  its SHA-256 alone, searches the target, the host and every header for one before
+  anything is asked or forwarded, as they came and with percent-encoding undone once, and
+  answers `403` where one stands (`ARCH-R1038`). It looks at every stretch of the declared
+  token's length, or where that has no one length at every whole run of bytes a token may
+  hold, so a key with such a byte written against it is not found there.
+- **A key it cannot look for never stops it**: `guarding` answers the keys the door looks
+  for, and the core reads there which it does not.
+- **A request it cannot search whole is refused**, `431`: one beyond 64 KiB, and one with
+  more than 2,048 stretches that could be a key.
+- **A try is kept as the key's SHA-256, an address, two moments and a count**, and nothing
+  else: the newest hundred, each for 30 days after its last, written once a minute at most.
 - **It reads the target as it arrived and forwards that target.** Every pattern is
   matched against the path as it arrived and decoded once; a byte or live-stream path
   carries no `%` at all; what goes on is the checked target, byte for byte, with only
@@ -54,18 +71,26 @@ See the spec:
   forwards**, in a header and never in the query. It is never logged and never answered
   back: a playlist served on a pass loses every token parameter, and an answer whose
   headers or readable body still hold the session is answered `502`.
+- **A websocket needs a member.** Where the declaration names `known_at`, a request to open
+  one is asked about there with the token it carries, wherever the declaration names one
+  read from: none, or a `401` there, is answered `403`, anything else but `200` is `503`. No
+  other upgrade is passed on. The log counts refusals without a token or an address.
 - **A live stream named in a query parameter is a route the media server serves an item
   on too**, so the item a byte path places there is asked about with the member's token
   beside the pass.
-- **A request carries one member's token**: it is read from the bearer header, the
-  header it is presented in, each token parameter and each token header the declaration
-  names; the same token in several of them is one token, and different tokens, one place
-  carrying a token twice, another spelling and another shape are refused. An
+- **A request carries one member's token**, read from the bearer header, the header it is
+  presented in and each token parameter, header and field the declaration names. The same
+  one in several places is one token; different tokens, one place carrying a token twice,
+  another spelling and another shape are refused. An
   `Authorization` header naming the bearer scheme, in any case and after any leading
   space, with anything but one space and a token of the declared shape after it is
   refused on every path, and nothing is asked or forwarded. A value in the
   presentation header its template does not hold is no token where the question goes to
   the media server, and refused where it goes to the adapter.
+- **A declared field is read as the media server reads it**: under its schemes in any
+  case, quoted or not and percent-decoded once. A header naming it twice is refused; one
+  holding no token there goes on only where nothing is asked and no other place carries a
+  token (`ARCH-R1039`).
 - **An item found in a query value is read decoded once**: the parameter carried once
   under its declared spelling, its value matched whole, holding no `+`, no `%` once
   decoded, no dot segment, doubled slash, `;`, backslash, fragment or control character,

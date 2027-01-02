@@ -41,8 +41,12 @@ async fn serve() -> ExitCode {
         encrypted: SocketAddr::new(ANY, 8920),
         contract: SocketAddr::new(ANY, 8081),
     };
-    let stopped = async {
-        let _ = tokio::signal::ctrl_c().await;
+    let stopped = match lemonfiber_door::stopped() {
+        Ok(stopped) => stopped,
+        Err(why) => {
+            eprintln!("door: it cannot be told to stop: {why}");
+            return ExitCode::FAILURE;
+        }
     };
     match lemonfiber_door::run(Path::new(CONFIG), Path::new(STATE), ports, stopped).await {
         Ok(()) => ExitCode::SUCCESS,

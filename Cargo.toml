@@ -21,15 +21,17 @@ http-body-util = "0.1"
 hyper = { version = "1", features = ["client", "server", "http1", "http2"] }
 hyper-util = { version = "0.1", default-features = false, features = ["client-legacy", "http1", "http2", "server-auto", "tokio"] }
 # The contract it speaks and the kit that serves it, from the core at a pinned commit.
-lemonfiber-adapter-kit = { git = "https://github.com/lemonfiber/lemonfiber", rev = "9de49da3b6378475a2147bb388577b6370d8ad95" }
-lemonfiber-contract = { git = "https://github.com/lemonfiber/lemonfiber", rev = "9de49da3b6378475a2147bb388577b6370d8ad95" }
-lemonfiber-ports = { git = "https://github.com/lemonfiber/lemonfiber", rev = "9de49da3b6378475a2147bb388577b6370d8ad95" }
-lemonfiber-sidecar = { git = "https://github.com/lemonfiber/lemonfiber", rev = "9de49da3b6378475a2147bb388577b6370d8ad95" }
+lemonfiber-adapter-kit = { git = "https://github.com/lemonfiber/lemonfiber", rev = "4507185182da91a791d5934fd683a6120cad8cbf" }
+lemonfiber-contract = { git = "https://github.com/lemonfiber/lemonfiber", rev = "4507185182da91a791d5934fd683a6120cad8cbf" }
+lemonfiber-ports = { git = "https://github.com/lemonfiber/lemonfiber", rev = "4507185182da91a791d5934fd683a6120cad8cbf" }
+lemonfiber-sidecar = { git = "https://github.com/lemonfiber/lemonfiber", rev = "4507185182da91a791d5934fd683a6120cad8cbf" }
 regex = "1"
+regex-syntax = "0.8"
 ring = "0.17"
 # Over aws-lc-rs, preferring a post-quantum key exchange where the client offers one.
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
 serde_json = "1"
+subtle = "2"
 tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "tls12"] }
 

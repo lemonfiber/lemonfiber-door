@@ -3,7 +3,7 @@ use lemonfiber_ports::service::{Addressee, Answers, Held, Naming, Presentation, 
 
 use super::{
     answered, Carrying, Check, Decision, Going, Opening, Presenting, Rules, Uncompiled, Writing,
-    REFUSED,
+    REFUSED, UNSAID,
 };
 use crate::fixtures::{self, ITEM, OTHER, PASS, TOKEN, UPSTREAM};
 
@@ -500,8 +500,11 @@ fn an_answer_is_read_by_the_class_it_is_declared_in_and_refused_in_none() {
     assert_eq!(asked(404), Err(404));
     assert_eq!(asked(401), Err(401));
     assert_eq!(asked(403), Err(403));
-    for unlisted in [302, 304, 400, 500, 502] {
+    for unlisted in [302, 304, 400] {
         assert_eq!(asked(unlisted), Err(REFUSED), "{unlisted}");
+    }
+    for failing in [500, 502, 503, 504] {
+        assert_eq!(asked(failing), Err(UNSAID), "{failing}");
     }
 }
 
@@ -514,12 +517,12 @@ fn an_adapter_that_could_not_ask_its_upstream_is_a_refusal_whatever_the_classes_
         not_from_there: Vec::new(),
     };
     let adapter = Carrying::Token(None);
-    assert_eq!(answered(&answers, &adapter, 502), Err(REFUSED));
+    assert_eq!(answered(&answers, &adapter, 502), Err(UNSAID));
     assert_eq!(answered(&answers, &adapter, 204), Ok(()));
     assert_eq!(answered(&answers, &Carrying::Request, 502), Ok(()));
     assert_eq!(
         answered(&Answers::from_adapter(), &adapter, 502),
-        Err(REFUSED)
+        Err(UNSAID)
     );
 }
 
@@ -594,6 +597,7 @@ fn a_pattern_that_does_not_compile_is_named_in_the_refusal() {
 
 mod adapter;
 mod differing;
+mod fields;
 mod injecting;
 mod live;
 mod normalising;

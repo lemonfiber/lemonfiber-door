@@ -16,7 +16,7 @@ fn holding(scratch: &Scratch) -> Arc<Holding> {
 #[test]
 fn the_door_speaks_stream_guard_for_itself() {
     let said = about();
-    assert_eq!(said.speaks, vec!["stream.guard@1".to_owned()]);
+    assert_eq!(said.speaks, vec!["stream.guard@1.1".to_owned()]);
     assert_eq!(said.upstream, UPSTREAM);
     assert!(said.releases.is_empty());
 }

@@ -1,12 +1,13 @@
 //! A member's token read from every place the declaration names the media server reading
 //! one from: the bearer header, the header the token is presented in, each token query
-//! parameter and each token header. The same token in several of them is one token;
-//! different tokens, one place carrying a token twice, another spelling and another shape
-//! are refused, and so is anything after `Bearer` but a token of the declared shape, so
-//! the media server can act only as the token the door read.
+//! parameter, each token header and each field of a header. The same token in several of
+//! them is one token; different tokens, one place carrying a token twice, another spelling
+//! and another shape are refused, and so is anything after `Bearer` but a token of the
+//! declared shape, so the media server can act only as the token the door read.
 
 use lemonfiber_ports::service::{Presentation, TOKEN};
 
+use super::fields::Fielded;
 use super::{bearer, names_bearer, Presenting, Rules, AUTHORIZATION, DECODED_OTHERWISE};
 use crate::target::Pair;
 
@@ -20,12 +21,15 @@ pub(super) struct Read<'a> {
     /// Whether it carries, in its `Authorization` header or the header the token is
     /// presented in, a value the door did not read as the token.
     pub(super) unread: bool,
+    /// Whether a header the declaration names a field of holds nothing there, or a value
+    /// that is no token.
+    pub(super) misread: bool,
 }
 
 impl Rules {
     /// Every header a member's token is read from beside `Authorization`: the one it is
-    /// presented in and each the declaration names the media server also reading one
-    /// from.
+    /// presented in, and each the declaration names the media server also reading one
+    /// from, whole or in a field.
     pub(crate) fn token_headers(&self) -> impl Iterator<Item = &str> {
         let token = &self.guarded.declared.token;
         let presented = match &token.presented {
@@ -35,11 +39,13 @@ impl Rules {
         presented
             .into_iter()
             .chain(token.headers.iter().map(String::as_str))
+            .chain(token.fields.iter().map(|field| field.header.as_str()))
     }
 
     /// The member's token the request carries, and how a bearer token is presented to
-    /// the media server; nothing where it carries different tokens, one place a token
-    /// twice, a token parameter under another spelling, a token in another shape, or an
+    /// the media server, `fielded` being what the headers read by a field hold; nothing
+    /// where it carries different tokens, a token beside a field holding none, one place a
+    /// token twice, a token parameter under another spelling, a token in another shape, or an
     /// `Authorization` header naming the bearer scheme with anything but a token of the
     /// declared shape after it.
     pub(super) fn read<'a>(
@@ -47,6 +53,7 @@ impl Rules {
         authorization: &[&'a [u8]],
         pairs: &[Pair<'a>],
         headers: &[(&str, &'a [u8])],
+        fielded: &'a [Fielded],
     ) -> Option<(Read<'a>, Presenting)> {
         let token = &self.guarded.declared.token;
         let mut tokens = Vec::new();
@@ -88,9 +95,22 @@ impl Rules {
             &token.presented,
             Presentation::Header { name, .. } if name.eq_ignore_ascii_case(AUTHORIZATION)
         );
-        let mut unread = !authorization.is_empty() && bearer.is_none() && !in_authorization;
+        let mut unread = !authorization.is_empty()
+            && bearer.is_none()
+            && !in_authorization
+            && !self.by_field(AUTHORIZATION);
+        let mut misread = false;
+        for one in fielded {
+            match one {
+                Fielded::Absent => unread = true,
+                Fielded::Token(token) => tokens.push(token),
+                Fielded::Misread => misread = true,
+            }
+        }
         if let Presentation::Header { name, value } = &token.presented {
-            if bearer.is_none() || !name.eq_ignore_ascii_case(AUTHORIZATION) {
+            if !self.by_field(name)
+                && (bearer.is_none() || !name.eq_ignore_ascii_case(AUTHORIZATION))
+            {
                 match values(headers, name).as_slice() {
                     [] => {}
                     [one] => match self.unwrapped(one, value) {
@@ -103,7 +123,7 @@ impl Rules {
         }
         tokens.sort_unstable();
         tokens.dedup();
-        if tokens.len() > 1 {
+        if tokens.len() > 1 || (misread && !tokens.is_empty()) {
             return None;
         }
         let presenting = match (bearer, &token.presented) {
@@ -118,6 +138,7 @@ impl Rules {
             token: tokens.first().copied(),
             bearer,
             unread,
+            misread,
         };
         Some((read, presenting))
     }
@@ -164,7 +185,7 @@ impl Rules {
 }
 
 /// The values `headers` holds under `name`, matched without regard to case.
-fn values<'a>(headers: &[(&str, &'a [u8])], name: &str) -> Vec<&'a [u8]> {
+pub(super) fn values<'a>(headers: &[(&str, &'a [u8])], name: &str) -> Vec<&'a [u8]> {
     headers
         .iter()
         .filter(|(held, _)| held.eq_ignore_ascii_case(name))

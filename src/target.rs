@@ -121,18 +121,17 @@ pub(crate) fn normal(target: Target<'_>) -> Result<(), Abnormal> {
 /// `path` decoded once: every `%XX` the byte it names. A sequence that names no byte is
 /// left as it came, which the normal form has refused before this is read.
 pub(crate) fn decoded(path: &str) -> String {
-    String::from_utf8_lossy(&unescaped(path)).into_owned()
+    String::from_utf8_lossy(&unescaped(path.as_bytes())).into_owned()
 }
 
 /// `value`, a query value, decoded once, where what it decodes to is text: every `%XX`
 /// the byte it names, and a sequence that names no byte left as it came.
 pub(crate) fn decoded_value(value: &str) -> Option<String> {
-    String::from_utf8(unescaped(value)).ok()
+    String::from_utf8(unescaped(value.as_bytes())).ok()
 }
 
-/// The bytes `text` names once every `%XX` in it is the byte it names.
-fn unescaped(text: &str) -> Vec<u8> {
-    let bytes = text.as_bytes();
+/// What `bytes` are once every `%XX` in them is the byte it names.
+pub(crate) fn unescaped(bytes: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(bytes.len());
     let mut at = 0;
     while let Some(&byte) = bytes.get(at) {

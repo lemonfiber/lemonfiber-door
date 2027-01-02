@@ -5,6 +5,10 @@
 pub(crate) mod client;
 mod door;
 pub(crate) mod holding;
+pub(crate) mod joining;
+pub(crate) mod keeping;
+#[doc(hidden)]
+pub mod kept;
 pub(crate) mod listening;
 #[doc(hidden)]
 pub mod playlist;
@@ -12,10 +16,13 @@ pub(crate) mod reaching;
 pub(crate) mod rules;
 pub(crate) mod serving;
 pub(crate) mod speaking;
+mod stopping;
 pub(crate) mod target;
 pub(crate) mod tls;
+pub(crate) mod tries;
 
 pub use door::{run, Ports};
+pub use stopping::stopped;
 
 #[cfg(test)]
 pub(crate) mod fake;

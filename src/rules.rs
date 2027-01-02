@@ -15,6 +15,7 @@ use lemonfiber_ports::service::{
 use regex::{Regex, RegexBuilder};
 
 use self::reading::Read;
+use crate::kept::Kept;
 use crate::target::{self, Pair, Target};
 
 /// The group a byte path names its item with.
@@ -42,6 +43,13 @@ const AUTHORIZATION: &str = "authorization";
 
 /// The status a request is refused with.
 pub(crate) const REFUSED: u16 = 403;
+
+/// The status a request is refused with where the media server does not say whether it may
+/// go on.
+pub(crate) const UNSAID: u16 = 503;
+
+/// The first status that says a server could not answer, rather than what it answers.
+const FAILING: u16 = 500;
 
 /// The status the adapter answers its question with where its upstream cannot be asked.
 const UNASKED: u16 = 502;
@@ -108,6 +116,7 @@ pub(crate) struct Rules {
     bytes: Vec<Bytes>,
     live: Vec<Live>,
     token: Regex,
+    kept: Kept,
 }
 
 /// Where a request's member token is presented to the media server.
@@ -231,8 +240,8 @@ impl From<Uncompiled> for String {
 }
 
 impl Rules {
-    /// `guarded`, compiled.
-    pub(crate) fn of(guarded: Guarded) -> Result<Self, Uncompiled> {
+    /// `guarded`, compiled, naming of the keys it keeps out those the door looks for.
+    pub(crate) fn of(mut guarded: Guarded) -> Result<Self, Uncompiled> {
         let declared: &Declared = &guarded.declared;
         let refused = declared
             .refused
@@ -295,18 +304,26 @@ impl Rules {
             })
             .collect::<Result<_, Uncompiled>>()?;
         let token = whole(&declared.token.shape)?;
+        let kept = Kept::of(&guarded.kept_out, &declared.token.shape);
+        guarded.kept_out = kept.keys();
         Ok(Self {
             guarded,
             refused,
             bytes,
             live,
             token,
+            kept,
         })
     }
 
     /// The envelope these rules were compiled from.
     pub(crate) const fn guarded(&self) -> &Guarded {
         &self.guarded
+    }
+
+    /// The keys nobody uses through the door.
+    pub(crate) const fn kept(&self) -> &Kept {
+        &self.kept
     }
 
     /// What a request with `method` on `raw`, its target as its bytes arrived, carrying
@@ -327,7 +344,10 @@ impl Rules {
         }
         let decoded = target::decoded(target.path);
         let pairs = target::pairs(target.query);
-        let Some((read, presenting)) = self.read(authorization, &pairs, headers) else {
+        let Some(fielded) = self.fielded(authorization, headers) else {
+            return Decision::Refuse(REFUSED);
+        };
+        let Some((read, presenting)) = self.read(authorization, &pairs, headers, &fielded) else {
             return Decision::Refuse(REFUSED);
         };
         let bearer = read.bearer;
@@ -617,11 +637,12 @@ fn carried<'a>(pairs: &[Pair<'a>]) -> Option<&'a str> {
 
 /// What an answer to the question with `status`, carrying as `carrying` says, means:
 /// `Ok` where the member may have the item, and the status the request is refused with
-/// otherwise. The adapter's answer that its upstream could not be asked is a refusal,
-/// whatever class the declaration puts it in.
+/// otherwise: [`UNSAID`] where the media server could not answer, which the adapter's
+/// answer that its upstream could not be asked is whatever class the declaration puts it
+/// in.
 pub(crate) fn answered(answers: &Answers, carrying: &Carrying, status: u16) -> Result<(), u16> {
     if matches!(carrying, Carrying::Token(_)) && status == UNASKED {
-        return Err(REFUSED);
+        return Err(UNSAID);
     }
     let within = |classes: &[Statuses]| {
         classes
@@ -635,6 +656,8 @@ pub(crate) fn answered(answers: &Answers, carrying: &Carrying, status: u16) -> R
         || within(&answers.not_from_there)
     {
         Err(status)
+    } else if status >= FAILING {
+        Err(UNSAID)
     } else {
         Err(REFUSED)
     }
@@ -752,8 +775,12 @@ fn bounded_as(built: &str, pattern: &str, any_case: bool) -> Result<Regex, Uncom
 }
 
 mod asking;
+mod fields;
+mod joining;
 mod ordering;
 mod reading;
+
+pub(crate) use joining::Joined;
 
 #[cfg(test)]
 mod tests;
